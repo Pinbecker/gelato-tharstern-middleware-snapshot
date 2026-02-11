@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "v1",
+  "jobId": "787d7cd4-5cb8-4ec4-b48d-0c9c2a7c9336",
+  "attemptId": "2da348c8-0f65-4eab-a080-2951e1fa89d2",
+  "quoteId": "521ff23c-ad00-4084-b62c-8449168c8724",
+  "jobName": "Folded Leaflets",
+  "estimateNumber": 277,
+  "estimate": [
+    {
+      "estimateId": "6db1551f-d0e6-44ca-b956-3b81148ad694",
+      "status": "draft",
+      "quantity": 500,
+      "pricing": {
+        "price": 137.16,
+        "totalPrice": 137.16
+      },
+      "priceModel": "gross_profit_percentage",
+      "products": [
+        {
+          "productSku": "folded-leaflets",
+          "attributes": [
+            {
+              "key": "finishedSizeOrientation",
+              "value": "Portrait"
+            },
+            {
+              "key": "finishedSize",
+              "value": "A4"
+            },
+            {
+              "key": "finishedWidth",
+              "value": 210
+            },
+            {
+              "key": "finishedHeight",
+              "value": 297
+            },
+            {
+              "key": "gutterGrindOff",
+              "value": 0
+            },
+            {
+              "key": "extraGrip",
+              "value": 0
+            },
+            {
+              "key": "turnover",
+              "value": 0
+            },
+            {
+              "key": "hingeGap",
+              "value": 0
+            },
+            {
+              "key": "hangover",
+              "value": 0
+            },
+            {
+              "key": "spineTolerance",
+              "value": 0
+            },
+            {
+              "key": "greyBoardThickness",
+              "value": 0
+            },
+            {
+              "key": "productName",
+              "value": "Folded Leaflets"
+            },
+            {
+              "key": "totalWeight",
+              "value": 9.36
+            },
+            {
+              "key": "spineWidth",
+              "value": 0
+            },
+            {
+              "key": "model",
+              "value": "paper_calc"
+            },
+            {
+              "key": "tags",
+              "value": [
+                "litho"
+              ]
+            },
+            {
+              "key": "isDigital",
+              "value": false
+            }
+          ],
+          "parts": [
+            {
+              "productSku": "inner",
+              "attributes": [
+                {
+                  "key": "laminationCoverage",
+                  "value": "N/A"
+                },
+                {
+                  "key": "pageCount",
+                  "value": "4 panel (Half fold)"
+                },
+                {
+                  "key": "color",
+                  "value": "4/4"
+                },
+                {
+                  "key": "bleed",
+                  "value": 3
+                },
+                {
+                  "key": "sheetCount",
+                  "value": 275
+                }
+              ],
+              "productionSteps": [
+                {
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineType": "prepress",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 24.23333333333333
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineType": "substrate",
+                  "attributes": [
+                    {
+                      "key": "substrateSKU",
+                      "value": "silk-150-640x450"
+                    },
+                    {
+                      "key": "substrateCoat",
+                      "value": "Silk"
+                    },
+                    {
+                      "key": "substrateName",
+                      "value": "Essential Silk    SRA2    150G/SM"
+                    },
+                    {
+                      "key": "substrateWidth",
+                      "value": 640
+                    },
+                    {
+                      "key": "substrateHeight",
+                      "value": 450
+                    },
+                    {
+                      "key": "substrateWeight",
+                      "value": 150
+                    },
+                    {
+                      "key": "substrateThickness",
+                      "value": 0.131
+                    },
+                    {
+                      "key": "price",
+                      "value": 31.406680799999993
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Guillotine 1",
+                  "machineType": "cut",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 6.2
+                    }
+                  ],
+                  "tags": [
+                    "litho"
+                  ]
+                },
+                {
+                  "machineName": "Horizon AFC-566AKT",
+                  "machineType": "fold",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 8.588000000000001
+                    }
+                  ],
+                  "tags": [
+                    "litho"
+                  ]
+                },
+                {
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineType": "print",
+                  "attributes": [
+                    {
+                      "key": "pressHours",
+                      "value": 0.04583333333333333
+                    },
+                    {
+                      "key": "price",
+                      "value": 8.866141706666665
+                    }
+                  ],
+                  "tags": [
+                    "litho"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "customer": {
+    "id": "d1de999d-d9d0-4f06-b947-7233420a36c9",
+    "name": "First Circle Packaging Limited",
+    "email": "dcoakes@tbsg.co.uk",
+    "customerReferenceId": "fir015",
+    "currency": "GBP",
+    "accountIdentifier": "FIR015",
+    "defaultVatRate": 20,
+    "paymentTerms": 30
+  },
+  "createdBy": {
+    "name": "Daniel Coakes",
+    "email": "dcoakes@tbsg.co.uk"
+  },
+  "sentBy": {
+    "name": "Daniel Coakes",
+    "email": "dcoakes@tbsg.co.uk"
+  },
+  "delivery": {
+    "shipments": [
+      {
+        "destination": "Domestic",
+        "deliveryTime": "Standard",
+        "deliveryMethod": "Next day working day",
+        "products": [
+          {
+            "productSku": "shipment-packages",
+            "attributes": [
+              {
+                "key": "packagingType",
+                "value": "12x9x3"
+              },
+              {
+                "key": "delivery-packageQuantity",
+                "value": 2
+              },
+              {
+                "key": "delivery-package",
+                "value": "12x9x3"
+              },
+              {
+                "key": "itemsPerPackage",
+                "value": 258
+              },
+              {
+                "key": "delivery-quantity",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": [
+    {
+      "key": "currency",
+      "value": "GBP"
+    },
+    {
+      "key": "printhouseUid",
+      "value": "GB_BSG"
+    },
+    {
+      "key": "artwork-information",
+      "value": "supplied"
+    },
+    {
+      "key": "internal-instructions",
+      "value": ""
+    },
+    {
+      "key": "notes-for-customer",
+      "value": ""
+    }
+  ],
+  "created": "2026-01-30T10:02:43.238341Z"
+}

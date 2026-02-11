@@ -1,0 +1,28 @@
+# --- Dependencies ---
+node_modules/
+npm-debug.log*
+
+# --- Secrets and Environment ---
+.env
+.env.*
+
+# --- Tharstern Reference Data ---
+# We ignore the giant MIS export, but keep the folder structure
+Reference_Data/*.json
+!Reference_Data/.gitkeep
+
+# --- Mappings ---
+# We KEEP these in Git so the app can start immediately on the server
+!Mappings/*.json
+
+# --- Paper CSVs ---
+# We keep the source CSVs in Git
+!Reference_Data/PaperCSVs/
+Reference_Data/PaperCSVs/*.csv
+
+# --- OS Specific Files ---
+.DS_Store
+Thumbs.db
+
+# --- Temporary/Tool Files ---
+generate-tree.js

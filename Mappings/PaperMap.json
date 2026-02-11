@@ -1,0 +1,498 @@
+{
+    "Reacto Laser Digital    CF    BLUE    SRA3": {
+        "tharsternCode": "RDCFB3280",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CFB    BLUE    SRA3": {
+        "tharsternCode": "RDCFBB3286",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CFB    GREEN    SRA3": {
+        "tharsternCode": "RDCFBG3286",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CF    GREEN    SRA3": {
+        "tharsternCode": "RDCFG3280",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CFB    PINK    SRA3": {
+        "tharsternCode": "RDCFBP3286",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CF    PINK    SRA3": {
+        "tharsternCode": "RDCFP3280",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CFB    WHITE    SRA3": {
+        "tharsternCode": "RDCFBW3286",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CF    WHITE    SRA3": {
+        "tharsternCode": "RDCFW3280",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CB    WHITE    SRA3": {
+        "tharsternCode": "RDCBW3280",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CFB    YELLOW    SRA3": {
+        "tharsternCode": "RDCFBY3286",
+        "supplier": "PRE001"
+    },
+    "Reacto Laser Digital    CF    YELLOW    SRA3": {
+        "tharsternCode": "RDCFY3280",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    90G/SM": {
+        "tharsternCode": "CD45390",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    100G/SM": {
+        "tharsternCode": "CD453100",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    120G/SM": {
+        "tharsternCode": "CD453120",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    170G/SM": {
+        "tharsternCode": "CD453170",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    250G/SM": {
+        "tharsternCode": "CD453250",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    300G/SM": {
+        "tharsternCode": "CD453300",
+        "supplier": "PRE001"
+    },
+    "Coral Digital    SRA3    350G/SM": {
+        "tharsternCode": "CD453350",
+        "supplier": "PRE001"
+    },
+    "Digituff    SRA3    160G/SM (120mic)": {
+        "tharsternCode": "DT453120L",
+        "supplier": "PRE001"
+    },
+    "Digituff    SRA3    190G/SM (145mic)": {
+        "tharsternCode": "DT453145",
+        "supplier": "PRE001"
+    },
+    "Digituff    SRA3    260G/SM (195mic)": {
+        "tharsternCode": "DT453195L",
+        "supplier": "PRE001"
+    },
+    "Digituff    SRA3    365G/SM (270mic)": {
+        "tharsternCode": "DT453270L",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    80G/SM": {
+        "tharsternCode": "PELF45380",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    90G/SM": {
+        "tharsternCode": "PELF45390",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    120G/SM": {
+        "tharsternCode": "PELF453120",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    160G/SM": {
+        "tharsternCode": "PELF453160",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    200G/SM": {
+        "tharsternCode": "PELF453200",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    250G/SM": {
+        "tharsternCode": "PELF453250",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    300G/SM": {
+        "tharsternCode": "PELF453300",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    350G/SM": {
+        "tharsternCode": "PELF453350",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA3    400G/SM": {
+        "tharsternCode": "PELF453400",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    80G/SM": {
+        "tharsternCode": "ESOL4580",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    80G/SM": {
+        "tharsternCode": "ESOL52780",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    90G/SM": {
+        "tharsternCode": "ESOL4590",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    90G/SM": {
+        "tharsternCode": "ESOL52790",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    100G/SM": {
+        "tharsternCode": "ESOL45100",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    100G/SM": {
+        "tharsternCode": "ESOL527100",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    120G/SM": {
+        "tharsternCode": "ESOL45120",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    120G/SM": {
+        "tharsternCode": "ESOL527120",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    170G/SM": {
+        "tharsternCode": "ESOL45170",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    170G/SM": {
+        "tharsternCode": "ESOL527170",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    190G/SM": {
+        "tharsternCode": "ESOL45190",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    190G/SM": {
+        "tharsternCode": "ESOL527190",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    250G/SM": {
+        "tharsternCode": "ESOL45250",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    250G/SM": {
+        "tharsternCode": "ESOL527250",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    300G/SM": {
+        "tharsternCode": "ESOL45300",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    B2    300G/SM": {
+        "tharsternCode": "ESOL527300",
+        "supplier": "PRE001"
+    },
+    "Essential Offset    SRA2    350G/SM": {
+        "tharsternCode": "ESOL45350",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    90G/SM": {
+        "tharsternCode": "FSS4590",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    90G/SM": {
+        "tharsternCode": "FSS52790",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    100G/SM": {
+        "tharsternCode": "FSS45100",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    100G/SM": {
+        "tharsternCode": "FSS527100",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    115G/SM": {
+        "tharsternCode": "FSS45115",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    115G/SM": {
+        "tharsternCode": "FSS527115",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    130G/SM": {
+        "tharsternCode": "FSS45130",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    130G/SM": {
+        "tharsternCode": "FSS527130",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    150G/SM": {
+        "tharsternCode": "FSS45150",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    150G/SM": {
+        "tharsternCode": "FSS527150",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    170G/SM": {
+        "tharsternCode": "FSS45170",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    170G/SM": {
+        "tharsternCode": "FSS527170",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    200G/SM": {
+        "tharsternCode": "FSS45200",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    200G/SM": {
+        "tharsternCode": "FSS527200",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    250G/SM": {
+        "tharsternCode": "FSS45250",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    250G/SM": {
+        "tharsternCode": "FSS527250",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    300G/SM": {
+        "tharsternCode": "FSS45300",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    300G/SM": {
+        "tharsternCode": "FSS527300",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    350G/SM": {
+        "tharsternCode": "FSS45350",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    350G/SM": {
+        "tharsternCode": "FSS527350",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    SRA2    400G/SM": {
+        "tharsternCode": "FSS45400",
+        "supplier": "PRE001"
+    },
+    "Essential Silk    B2    400G/SM": {
+        "tharsternCode": "FSS527400",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    80G/SM": {
+        "tharsternCode": "EVBU4580",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    90G/SM": {
+        "tharsternCode": "EVBU4590",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    100G/SM": {
+        "tharsternCode": "EVBU45100",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    120G/SM": {
+        "tharsternCode": "EVBU45120",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    150G/SM": {
+        "tharsternCode": "EVBU45150",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    190G/SM": {
+        "tharsternCode": "EVBU45190",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    250G/SM": {
+        "tharsternCode": "EVBU45250",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    300G/SM": {
+        "tharsternCode": "EVBU45300",
+        "supplier": "PRE001"
+    },
+    "Evolution Business Preprint (100% Recycled)    SRA2    350G/SM": {
+        "tharsternCode": "EVBU45350",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    80G/SM": {
+        "tharsternCode": "INPFSC4580",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    90G/SM": {
+        "tharsternCode": "INPFSC4590",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    100G/SM": {
+        "tharsternCode": "INPFSC45100",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    120G/SM": {
+        "tharsternCode": "INPFSC45120",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    150G/SM": {
+        "tharsternCode": "INPFSC45150",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    170G/SM": {
+        "tharsternCode": "INPFSC45170",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    190G/SM": {
+        "tharsternCode": "INPFSC45190",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    250G/SM": {
+        "tharsternCode": "INPFSC45250",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    300G/SM": {
+        "tharsternCode": "INPFSC45300",
+        "supplier": "PRE001"
+    },
+    "Inaset Plus Offset    SRA2    350G/SM": {
+        "tharsternCode": "INPFSC45350",
+        "supplier": "PRE001"
+    },
+    "Navigator    SRA2  80G/SM": {
+        "tharsternCode": "NAVS280",
+        "supplier": "PRE001"
+    },
+    "Navigator    SRA2  90G/SM": {
+        "tharsternCode": "NAVS290",
+        "supplier": "PRE001"
+    },
+    "Navigator    SRA2  100G/SM": {
+        "tharsternCode": "NAVS2100",
+        "supplier": "PRE001"
+    },
+    "Navigator    SRA2  120G/SM": {
+        "tharsternCode": "NAVS2120",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    100G/SM": {
+        "tharsternCode": "PELF45100",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    120G/SM": {
+        "tharsternCode": "PELF45120",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    160G/SM": {
+        "tharsternCode": "PELF45160",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    200G/SM": {
+        "tharsternCode": "PELF45200",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    250G/SM": {
+        "tharsternCode": "PELF45250",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    300G/SM": {
+        "tharsternCode": "PELF45300",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    350G/SM": {
+        "tharsternCode": "PELF45350",
+        "supplier": "PRE001"
+    },
+    "Prem Elements Fire    SRA2    400G/SM": {
+        "tharsternCode": "PELF45400",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    100G/SM": {
+        "tharsternCode": "SEWFSC45100",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    115G/SM": {
+        "tharsternCode": "SEWFSC45115",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    140G/SM": {
+        "tharsternCode": "SEWFSC45140",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    160G/SM": {
+        "tharsternCode": "SEWFSC45160",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    270G/SM": {
+        "tharsternCode": "SEWFSC45270",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    340G/SM": {
+        "tharsternCode": "SEWFSC45340",
+        "supplier": "PRE001"
+    },
+    "Splendorgel Extra White    SRA2    400G/SM": {
+        "tharsternCode": "SEWFSC45400",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    115G/SM": {
+        "tharsternCode": "UDFS453115",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    130G/SM": {
+        "tharsternCode": "UDFS453130",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    130G/SM": {
+        "tharsternCode": "UDFS660130",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    150G/SM": {
+        "tharsternCode": "UDFS453150",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    150G/SM": {
+        "tharsternCode": "UDFS660150",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    170G/SM": {
+        "tharsternCode": "UDFS453170",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    170G/SM": {
+        "tharsternCode": "UDFS660170",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    200G/SM": {
+        "tharsternCode": "UDFS453200",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    200G/SM": {
+        "tharsternCode": "UDFS660200",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    250G/SM": {
+        "tharsternCode": "UDFS453250",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    250G/SM": {
+        "tharsternCode": "UDFS660250",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    300G/SM": {
+        "tharsternCode": "UDFS453300",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    300G/SM": {
+        "tharsternCode": "UDFS660300",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    350G/SM": {
+        "tharsternCode": "UDFS453350",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    330mm x 660mm    350G/SM": {
+        "tharsternCode": "UDFS660350",
+        "supplier": "PRE001"
+    },
+    "UPM Digi Finesse Premium Silk    SRA3    400G/SM": {
+        "tharsternCode": "UDFS32400",
+        "supplier": "PRE001"
+    }
+}
