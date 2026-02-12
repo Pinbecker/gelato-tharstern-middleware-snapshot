@@ -134,7 +134,7 @@ app.post('/gelato-webhook', async (req, res) => {
             };
         }
 
-        // 4. Parts Transformation
+// 4. Parts Transformation
         const tharsternParts = product.parts.map(part => {
             const partSku = part.productSku; 
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
@@ -142,27 +142,15 @@ app.post('/gelato-webhook', async (req, res) => {
             
             if (!tharsternPartID) return null;
 
-            // --- BLEED & SHEETWORK LOGIC ---
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
             const isSheetWork = part.productionSteps.some(step => 
                 step.machineName && step.machineName.toLowerCase().includes('sheetwork')
             );
 
-            // --- IMPROVED PAGE/LEAF LOGIC ---
             const gPages = getAttribute(part.attributes, 'pageCount');
             const gLeaves = getAttribute(part.attributes, 'leaves');
-            let finalPageCount;
-
-            if (gLeaves) {
-                // Gelato 'leaves' are physical sheets. Tharstern 'Pages' are faces.
-                finalPageCount = parseInt(gLeaves) * 2;
-            } else {
-                // For booklets/leaflets, Gelato's 'pageCount' is already the face count.
-                finalPageCount = parseInt(gPages || 2);
-            }
-
-            console.log(`   📦 Part: ${partSku} | Input: ${gLeaves ? gLeaves + ' lvs' : gPages + ' pgs'} | Tharstern Pages: ${finalPageCount}`);
+            let finalPageCount = gLeaves ? (parseInt(gLeaves) * 2) : parseInt(gPages || 2);
 
             const substrateStep = part.productionSteps.find(s => s.machineType === 'substrate');
             const paperCode = findPaperCode(getAttribute(substrateStep?.attributes, 'substrateName'));
@@ -171,31 +159,41 @@ app.post('/gelato-webhook', async (req, res) => {
             const gelatoMachineName = printStep?.machineName;
             const tharsternPressName = pressMap[gelatoMachineName] || null;
 
-            const colorStr = getAttribute(part.attributes, 'color') || "4/4";
-            const [front, back] = colorStr.split('/').map(Number);
+            const [front, back] = (getAttribute(part.attributes, 'color') || "4/4").split('/').map(Number);
 
             const partObj = {
                 "ProductTypePartID": parseInt(tharsternPartID),
                 "PaperCode": paperCode,
-                "Pages": finalPageCount, // This is now correctly calculated for leaves or pages
+                "Pages": finalPageCount,
                 "FrontProcess": isNaN(front) ? 4 : front,
                 "BackProcess": isNaN(back) ? 4 : back,
-                "FinishedSize": tharsternSize,
                 "Bleed": hasBleed, 
                 "BleedTop": bleedValue,
                 "BleedBottom": bleedValue,
                 "BleedLeft": bleedValue,
                 "BleedRight": bleedValue,
-                "SameWidths": hasBleed, // Assuming bleed on all sides implies same width for imposition
                 "IsForceSheetWork": isSheetWork
             };
 
-            if (tharsternPressName) {
-                partObj.SpecificPress = tharsternPressName;
-            }
-
+            if (tharsternPressName) partObj.SpecificPress = tharsternPressName;
             return partObj;
         }).filter(p => p !== null);
+
+        // --- NEW: NOTEPAD BACKING BOARD LOGIC ---
+        // If it's a notepad and Backing Board is "Yes", inject Part 93 (Standard Backing Board)
+        const isNotepad = gelatoSku === 'notepads';
+        const needsBackingBoard = getAttribute(product.attributes, 'backingBoardIncluded') === 'Yes';
+
+        if (isNotepad && needsBackingBoard) {
+            console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
+            tharsternParts.push({
+                "ProductTypePartID": 93, // Part ID for Backing Board in Product Type 59
+                "PaperCode": "GREYBOARD_CODE", // <--- UPDATE THIS to your actual Greyboard code
+                "Pages": 2, // 1 leaf = 2 faces
+                "FrontProcess": 0,
+                "BackProcess": 0
+            });
+        }
 
         // 5. Build Final Tharstern Payload
         const tharsternPayload = {
