@@ -22,4 +22,3 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /home/dan/certs/out:/certs:ro
-      - /home/dan/gelato_bridge.key:/certs/gelato_bridge.key:ro
