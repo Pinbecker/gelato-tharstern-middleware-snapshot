@@ -1,0 +1,25 @@
+services:
+  gelato-bridge:
+    build: .
+    container_name: gelato-bridge
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=3101
+    expose:
+      - "3101"
+    volumes:
+      - ./Reference_Data:/app/Reference_Data
+      - ./Mappings:/app/Mappings
+
+  caddy:
+    image: caddy:2
+    container_name: gelato-tls
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /home/dan/certs/out:/certs:ro
+      - /home/dan/gelato_bridge.key:/certs/gelato_bridge.key:ro

@@ -1,0 +1,8 @@
+:3100 {
+  tls /certs/fullchain.pem /certs/gelato_bridge.key
+  reverse_proxy gelato-bridge:3101
+  log {
+    output stdout
+    format console
+  }
+}
