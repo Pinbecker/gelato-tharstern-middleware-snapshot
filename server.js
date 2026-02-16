@@ -45,6 +45,19 @@ function loadData() {
     }
 }
 
+function safeJsonForLogs(obj, maxChars = 20000) {
+    let s;
+    try {
+        s = JSON.stringify(obj, null, 2);
+    } catch (e) {
+        return `<<Could not stringify payload: ${e.message}>>`;
+    }
+    if (s.length > maxChars) {
+        return s.slice(0, maxChars) + `\n<<TRUNCATED: ${s.length - maxChars} chars omitted>>`;
+    }
+    return s;
+}
+
 /**
  * Authenticates with Tharstern
  */
@@ -101,8 +114,11 @@ function getMetadata(metadataArray, key) {
 app.post('/gelato-webhook', async (req, res) => {
     console.log("\n🔔 Received Gelato Order!");
     
+    
     try {
         const payload = req.body;
+
+        console.log(`   🔗 Gelato EstimateNumber: ${payload.estimateNumber ?? "N/A"}`);
 
         // 1. Metadata & Customer Extraction
         const estimate = payload.estimate[0];
@@ -211,12 +227,29 @@ app.post('/gelato-webhook', async (req, res) => {
 
         console.log(`🚀 Sending to Tharstern (ProductType: ${mapping.ProductTypeID})...`);
         const authHeader = await getTharsternToken();
-        const apiResponse = await axios.post(`${THARSTERN_URL}/api/estrequest`, tharsternPayload, { 
-            headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } 
-        });
 
-        console.log("✅ Success! Estimate ID:", apiResponse.data.Details?.Estimate?.ID || "Created");
-        res.status(200).json({ estimateId: apiResponse.data.Details?.Estimate?.ID });
+        let apiResponse;
+        try {
+            apiResponse = await axios.post(
+                `${THARSTERN_URL}/api/estrequest`,
+                tharsternPayload,
+                { headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } }
+            );
+        } catch (err) {
+            // Only dump payloads on failure so you can diagnose with `docker logs --tail 100`
+            console.error("   🧾 DEBUG (inbound Gelato payload):\n" + safeJsonForLogs(payload));
+            console.error("   🧾 DEBUG (outbound Tharstern payload):\n" + safeJsonForLogs(tharsternPayload));
+            throw err; // preserve existing error handling below
+        }
+
+        const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
+        const estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
+
+        console.log("✅ Success! Estimate ID:", estimateId ?? "Created", "| EstimateRef:", estimateRef ?? "N/A");
+        res.status(200).json({ estimateId, estimateRef });
+        
+
+        
 
     } catch (error) {
         console.error("❌ Error:", error.message);
