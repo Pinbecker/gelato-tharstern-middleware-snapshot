@@ -11,6 +11,6 @@ RUN npm ci --omit=dev
 # Copy app source
 COPY . .
 
-EXPOSE 3100
+EXPOSE 3101
 
 CMD ["node", "server.js"]
