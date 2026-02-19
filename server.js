@@ -76,6 +76,21 @@ async function getTharsternToken() {
     }
 }
 
+async function createJobFromEstimate(authHeader, estimateId) {
+    // Swagger says EstimateID is required.
+    const body = { EstimateID: estimateId };
+
+    // We only need basic detail for now.
+    const url = `${THARSTERN_URL}/api/job/createfromestimate?jobDetailLevel=Basic`;
+
+    return axios.post(url, body, {
+        headers: {
+            'Authorization': authHeader,
+            'Content-Type': 'application/json'
+        }
+    });
+}
+
 /**
  * Paper Lookup (Manual Map -> Partial Library Match)
  */
@@ -245,11 +260,35 @@ app.post('/gelato-webhook', async (req, res) => {
         const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
         const estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
 
-        console.log("✅ Success! Estimate ID:", estimateId ?? "Created", "| EstimateRef:", estimateRef ?? "N/A");
-        res.status(200).json({ estimateId, estimateRef });
-        
+        if (!estimateId) {
+            throw new Error("Estimate created but EstimateID missing from response");
+        }
 
-        
+        console.log("✅ Estimate created. Estimate ID:", estimateId, "| EstimateRef:", estimateRef ?? "N/A");
+        console.log("🛠️  Creating Job from Estimate...");
+
+        let jobResponse;
+        try {
+            jobResponse = await createJobFromEstimate(authHeader, estimateId);
+        } catch (err) {
+            console.error("   🧾 DEBUG (create job request):\n" + safeJsonForLogs({ EstimateID: estimateId }));
+
+            if (err.response) {
+                console.error("   API Detail:", safeJsonForLogs(err.response.data));
+            } else {
+                console.error("   Error Message:", err.message);
+            }
+
+            throw err; // preserve existing error handling below
+        }
+
+        const job = jobResponse.data?.Details?.Job ?? null;
+        const jobId = job?.ID ?? null;
+        const jobNo = job?.JobNo ?? null;
+
+        console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
+
+        res.status(200).json({ estimateId, estimateRef, jobId, jobNo });
 
     } catch (error) {
         console.error("❌ Error:", error.message);
