@@ -12,6 +12,7 @@ app.use(express.json());
 const THARSTERN_URL = process.env.THARSTERN_BASEURL; 
 const DATA_DIR = path.join(__dirname, 'Reference_Data');
 const MAPPING_DIR = path.join(__dirname, 'Mappings');
+const { createHorizonOrderFromGelato } = require('./horizon-opxml');
 
 // State Variables
 let libraryPapers = [];
@@ -285,10 +286,36 @@ app.post('/gelato-webhook', async (req, res) => {
         const job = jobResponse.data?.Details?.Job ?? null;
         const jobId = job?.ID ?? null;
         const jobNo = job?.JobNo ?? null;
-
         console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
 
-        res.status(200).json({ estimateId, estimateRef, jobId, jobNo });
+        // Horizon: create order via OPXML (only if ENABLE_HORIZON=true)
+        let horizonResult = { enabled: false, status: "skipped" };
+
+        try {
+            const buyersOrderNumber = jobNo || estimateRef || `GELATO-${customerCode}-${payload.quoteId || payload.jobId || Date.now()}`;
+            const lineDescription = jobTitle;
+
+            console.log(`📦 Horizon: Posting OPXML order (BuyersOrderNumber: ${buyersOrderNumber})...`);
+
+            horizonResult = await createHorizonOrderFromGelato({
+                traderCode: customerCode,
+                buyersOrderNumber,
+                lineDescription
+            });
+
+            if (horizonResult.enabled) {
+                console.log(`✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`);
+            } else {
+                console.log("ℹ️  Horizon disabled (ENABLE_HORIZON != true). Skipping.");
+            }
+        } catch (err) {
+            // Do NOT dump full payloads here, keep your logging philosophy:
+            // provide actionable error detail without noise
+            console.error("❌ Horizon OPXML error:", err.message);
+            throw err; // preserve the existing behaviour: fail the webhook => no 200 back to Gelato
+        }
+
+        res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
 
     } catch (error) {
         console.error("❌ Error:", error.message);

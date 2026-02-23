@@ -1,23 +1,25 @@
 {
   "schemaVersion": "v1",
-  "jobId": "787d7cd4-5cb8-4ec4-b48d-0c9c2a7c9336",
-  "attemptId": "2da348c8-0f65-4eab-a080-2951e1fa89d2",
-  "quoteId": "521ff23c-ad00-4084-b62c-8449168c8724",
-  "jobName": "Folded Leaflets",
-  "estimateNumber": 277,
+  "jobId": "105c76ba-cacb-407b-96ac-ddaa4b26d6a3",
+  "attemptId": "c5e69b33-a1f3-4a80-a891-0284cf6fc852",
+  "quoteId": "bf74a02b-7d82-49fc-863c-05e4eb2d186f",
+  "jobName": "100 stitched books",
+  "estimateNumber": 278,
   "estimate": [
     {
-      "estimateId": "6db1551f-d0e6-44ca-b956-3b81148ad694",
+      "estimateId": "fcdb0609-0421-492d-bc25-56f29dbca947",
       "status": "draft",
-      "quantity": 500,
+      "quantity": 100,
       "pricing": {
-        "price": 137.16,
-        "totalPrice": 137.16
+        "price": 382.72,
+        "totalPrice": 382.72,
+        "rebates": 0,
+        "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "folded-leaflets",
+          "productSku": "stitched-book",
           "attributes": [
             {
               "key": "finishedSizeOrientation",
@@ -25,15 +27,15 @@
             },
             {
               "key": "finishedSize",
-              "value": "A4"
+              "value": "A5"
             },
             {
               "key": "finishedWidth",
-              "value": 210
+              "value": 148
             },
             {
               "key": "finishedHeight",
-              "value": 297
+              "value": 210
             },
             {
               "key": "gutterGrindOff",
@@ -64,16 +66,20 @@
               "value": 0
             },
             {
+              "key": "bindingType",
+              "value": "Saddle Stitching"
+            },
+            {
               "key": "productName",
-              "value": "Folded Leaflets"
+              "value": "Stitched Book"
             },
             {
               "key": "totalWeight",
-              "value": 9.36
+              "value": 4.69
             },
             {
               "key": "spineWidth",
-              "value": 0
+              "value": 0.888
             },
             {
               "key": "model",
@@ -87,7 +93,59 @@
             },
             {
               "key": "isDigital",
-              "value": false
+              "value": true
+            }
+          ],
+          "productionSteps": [
+            {
+              "machineName": "Duplo DBMS F2 iSaddle (16pp x A5 on SRA2/B2)",
+              "machineType": "bind",
+              "attributes": [
+                {
+                  "key": "price",
+                  "value": 4.867814052519517
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_B2_single",
+              "machineType": "laminaiton_b2_single",
+              "attributes": [
+                {
+                  "key": "price",
+                  "value": 230
+                }
+              ]
+            },
+            {
+              "machineName": "shrink_wrap",
+              "machineType": "shrink_wrap",
+              "attributes": [
+                {
+                  "key": "price",
+                  "value": 14.2
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_B2_single",
+              "machineType": "laminaiton_b2_single",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": true
+                }
+              ]
+            },
+            {
+              "machineName": "shrink_wrap",
+              "machineType": "shrink_wrap",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": "10"
+                }
+              ]
             }
           ],
           "parts": [
@@ -95,44 +153,40 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
-                },
-                {
-                  "key": "pageCount",
-                  "value": "4 panel (Half fold)"
-                },
-                {
                   "key": "color",
                   "value": "4/4"
                 },
                 {
+                  "key": "pageCount",
+                  "value": "16"
+                },
+                {
                   "key": "bleed",
-                  "value": 6
+                  "value": 3
                 },
                 {
                   "key": "sheetCount",
-                  "value": 275
+                  "value": 140
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 24.23333333333333
+                      "value": 46.57483568075118
                     }
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-150-640x450"
+                      "value": "silk-130-720x520"
                     },
                     {
                       "key": "substrateCoat",
@@ -140,27 +194,27 @@
                     },
                     {
                       "key": "substrateName",
-                      "value": "Essential Silk    SRA2    150G/SM"
+                      "value": "Essential Silk    B2    130G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 640
+                      "value": 720
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 450
+                      "value": 520
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 150
+                      "value": 130
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.131
+                      "value": 0.111
                     },
                     {
                       "key": "price",
-                      "value": 31.406680799999993
+                      "value": 15.613305926399999
                     }
                   ]
                 },
@@ -178,33 +232,142 @@
                   ]
                 },
                 {
-                  "machineName": "Horizon AFC-566AKT",
-                  "machineType": "fold",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
+                  "machineType": "print",
                   "attributes": [
                     {
+                      "key": "pressHours",
+                      "value": 0.04666666666666667
+                    },
+                    {
                       "key": "price",
-                      "value": 8.588000000000001
+                      "value": 31.176259925333333
                     }
                   ],
                   "tags": [
                     "litho"
                   ]
+                }
+              ]
+            },
+            {
+              "productSku": "cover",
+              "attributes": [
+                {
+                  "key": "laminationCoverage",
+                  "value": "N/A"
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "key": "color",
+                  "value": "4/4"
+                },
+                {
+                  "key": "pageCount",
+                  "value": "4"
+                },
+                {
+                  "key": "lamination",
+                  "value": "None"
+                },
+                {
+                  "key": "bleed",
+                  "value": 3
+                },
+                {
+                  "key": "sheetCount",
+                  "value": 60
+                }
+              ],
+              "productionSteps": [
+                {
+                  "machineName": "Xerox Iridesse",
+                  "machineType": "prepress",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 0
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Xerox Iridesse",
+                  "machineType": "substrate",
+                  "attributes": [
+                    {
+                      "key": "substrateSKU",
+                      "value": "silk-250-450x320"
+                    },
+                    {
+                      "key": "substrateCoat",
+                      "value": "Silk"
+                    },
+                    {
+                      "key": "substrateName",
+                      "value": "UPM Digi Finesse Premium Silk    SRA3    250G/SM"
+                    },
+                    {
+                      "key": "substrateWidth",
+                      "value": 450
+                    },
+                    {
+                      "key": "substrateHeight",
+                      "value": 320
+                    },
+                    {
+                      "key": "substrateWeight",
+                      "value": 250
+                    },
+                    {
+                      "key": "substrateThickness",
+                      "value": 0.245
+                    },
+                    {
+                      "key": "price",
+                      "value": 9.6525
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Guillotine 1",
+                  "machineType": "cut",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 6
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Duplofold DC-446",
+                  "machineType": "crease",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 7.43375
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Xerox Iridesse",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.04583333333333333
+                      "value": 0.07782089552238806
                     },
                     {
                       "key": "price",
-                      "value": 8.866141706666665
+                      "value": 8.497379104477613
                     }
                   ],
                   "tags": [
-                    "litho"
+                    "digital"
                   ]
                 }
               ]
@@ -217,7 +380,6 @@
   "customer": {
     "id": "d1de999d-d9d0-4f06-b947-7233420a36c9",
     "name": "First Circle Packaging Limited",
-    "email": "dcoakes@tbsg.co.uk",
     "customerReferenceId": "fir015",
     "currency": "GBP",
     "accountIdentifier": "FIR015",
@@ -243,12 +405,8 @@
             "productSku": "shipment-packages",
             "attributes": [
               {
-                "key": "packagingType",
-                "value": "12x9x3"
-              },
-              {
                 "key": "delivery-packageQuantity",
-                "value": 2
+                "value": 1
               },
               {
                 "key": "delivery-package",
@@ -256,11 +414,15 @@
               },
               {
                 "key": "itemsPerPackage",
-                "value": 258
+                "value": 98
               },
               {
                 "key": "delivery-quantity",
-                "value": 2
+                "value": 1
+              },
+              {
+                "key": "packagingType",
+                "value": "12x9x3"
               }
             ]
           }
@@ -279,7 +441,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "supplied"
+      "value": "fdsgfds"
     },
     {
       "key": "internal-instructions",
@@ -290,5 +452,5 @@
       "value": ""
     }
   ],
-  "created": "2026-01-30T10:02:43.238341Z"
+  "created": "2026-01-30T10:09:13.128553Z"
 }
