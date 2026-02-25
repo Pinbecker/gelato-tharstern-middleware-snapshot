@@ -92,6 +92,32 @@ async function createJobFromEstimate(authHeader, estimateId) {
     });
 }
 
+async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
+    if (!jobId) throw new Error("updateJobFields called with missing jobId");
+
+    // Build a minimal body:
+    // - JobID is required
+    // - Only include fields that are NOT null/undefined (so we don’t overwrite by accident)
+    const body = { JobID: jobId };
+
+    for (const [key, value] of Object.entries(fieldsToUpdate || {})) {
+        if (value !== undefined && value !== null) {
+            body[key] = value;
+        }
+    }
+
+    const url = `${THARSTERN_URL}/api/job/update`;
+
+    return axios.post(url, body, {
+        headers: {
+            'Authorization': authHeader,
+            'Content-Type': 'application/json'
+        }
+    });
+}
+
+
+
 /**
  * Paper Lookup (Manual Map -> Partial Library Match)
  */
@@ -288,19 +314,68 @@ app.post('/gelato-webhook', async (req, res) => {
         const jobNo = job?.JobNo ?? null;
         console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
 
+                // Tharstern: post-create job enrichment (do this BEFORE Horizon)
+        if (!jobId) {
+            throw new Error("Job created but JobID missing from response");
+        }
+
+        console.log("🧩 Updating Tharstern job fields (Ref4 Priority, optional Ref1 Sales Rep)...");
+
+        // Priority (UI suspected Ref4). Keep this constant.
+        const priorityValue = "Standard";
+
+        // Sales Rep (UI suspected Ref1). Optional: set via env var to avoid guessing.
+        // If you don’t set THARSTERN_SALES_REP_REF1, we will not touch Ref1 at all.
+        const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
+
+        try {
+            await updateJobFields(authHeader, jobId, {
+                Ref4: priorityValue,
+                Ref1: salesRepRef1
+            });
+
+            console.log(`✅ Job updated. Ref4="${priorityValue}"` + (salesRepRef1 ? `, Ref1="${salesRepRef1}"` : ", Ref1 skipped"));
+        } catch (err) {
+            console.error("❌ Job update failed:", err.message);
+
+            // Dump minimal debug payload to diagnose quickly
+            console.error("   🧾 DEBUG (job update request):\n" + safeJsonForLogs({
+                JobID: jobId,
+                Ref4: priorityValue,
+                Ref1: salesRepRef1
+            }));
+
+            if (err.response) {
+                console.error("   API Detail:", safeJsonForLogs(err.response.data));
+            }
+
+            throw err; // preserve behaviour: fail webhook => no 200 back to Gelato
+        }
+
         // Horizon: create order via OPXML (only if ENABLE_HORIZON=true)
         let horizonResult = { enabled: false, status: "skipped" };
 
         try {
-            const buyersOrderNumber = jobNo || estimateRef || `GELATO-${customerCode}-${payload.quoteId || payload.jobId || Date.now()}`;
-            const lineDescription = jobTitle;
+            const buyersOrderNumber = jobId ? `Tharstern JobID: ${jobId}` : `Tharstern JobID: UNKNOWN`;
+            const lineDescription = "Gelato placeholder line";
 
             console.log(`📦 Horizon: Posting OPXML order (BuyersOrderNumber: ${buyersOrderNumber})...`);
+
+            const deliveryInformation = [
+                "Created by Gelato middleware",
+                "",
+                `Tharstern EstimateRef: ${estimateRef ?? "UNKNOWN"}`,
+                `Tharstern JobNo: ${jobNo ?? "UNKNOWN"}`,
+                `Gelato EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}`,
+                "",
+                `Product: ${jobTitle ?? "UNKNOWN"}`
+            ].join("\n");
 
             horizonResult = await createHorizonOrderFromGelato({
                 traderCode: customerCode,
                 buyersOrderNumber,
-                lineDescription
+                lineDescription,
+                deliveryInformation
             });
 
             if (horizonResult.enabled) {

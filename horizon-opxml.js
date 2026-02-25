@@ -118,6 +118,7 @@ function buildOpxml({
   deliveryAddress,
   dummyProductCode,
   lineDescription,
+  deliveryInformation,
   countryCode
 }) {
   const orderDate = new Date().toISOString().slice(0, 10);
@@ -159,7 +160,7 @@ function buildOpxml({
       <Party>${xmlEscape(deliveryParty)}</Party>
       ${deliveryAddressXml}
     </DeliverTo>
-    <DeliveryInformation>Created by Gelato middleware</DeliveryInformation>
+        <DeliveryInformation>${xmlEscape(deliveryInformation)}</DeliveryInformation>
   </Delivery>
 
   <OrderLine>
@@ -204,7 +205,7 @@ async function postOpxmlV1(baseUrl, headers, opxml) {
   return true;
 }
 
-async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lineDescription }) {
+async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lineDescription, deliveryInformation }) {
   if (!isEnabled()) {
     return { enabled: false, status: "skipped" };
   }
@@ -255,6 +256,7 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
     deliveryAddress: main,
     dummyProductCode,
     lineDescription,
+    deliveryInformation: deliveryInformation || "Created by Gelato middleware",
     countryCode
   });
 
