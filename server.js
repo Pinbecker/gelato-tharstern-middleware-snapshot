@@ -20,6 +20,19 @@ let productMap = {};
 let pressMap = {};
 let paperMap = {};
 
+function envTrue(name, defaultValue = false) {
+    const raw = process.env[name];
+    if (raw === undefined || raw === null || raw === "") return defaultValue;
+    return String(raw).trim().toLowerCase() === "true";
+}
+
+const STAGES = {
+    estimate: envTrue("ENABLE_THARSTERN_ESTIMATE", true),
+    job: envTrue("ENABLE_THARSTERN_JOB", true),
+    horizon: envTrue("ENABLE_HORIZON", false)
+};
+
+
 /**
  * Loads all reference JSON data and mapping files into memory
  */
@@ -155,9 +168,16 @@ function getMetadata(metadataArray, key) {
  */
 app.post('/gelato-webhook', async (req, res) => {
     console.log("\n🔔 Received Gelato Order!");
-    
-    
+
     try {
+        // Log switches once per request
+        console.log("⚙️  Stage switches:", safeJsonForLogs(STAGES, 2000));
+
+        // Safety: never accept a webhook and do nothing
+        if (!STAGES.estimate) {
+            return res.status(500).send("ENABLE_THARSTERN_ESTIMATE is false; refusing to process webhook");
+        }
+
         const payload = req.body;
 
         console.log(`   🔗 Gelato EstimateNumber: ${payload.estimateNumber ?? "N/A"}`);
@@ -168,9 +188,9 @@ app.post('/gelato-webhook', async (req, res) => {
         const gelatoSku = product.productSku;
 
         const jobTitle = payload.jobName || `Gelato ${payload.estimateNumber || 'Order'} - ${gelatoSku}`;
-        const customerCode = (payload.customer && payload.customer.accountIdentifier) 
-                             ? payload.customer.accountIdentifier 
-                             : "ORB001";
+        const customerCode = (payload.customer && payload.customer.accountIdentifier)
+            ? payload.customer.accountIdentifier
+            : "ORB001";
         const artworkInfo = payload.metadata?.find(m => m.key === 'artwork-information')?.value || "";
 
         console.log(`   📝 Job Title: "${jobTitle}"`);
@@ -192,17 +212,17 @@ app.post('/gelato-webhook', async (req, res) => {
             };
         }
 
-// 4. Parts Transformation
+        // 4. Parts Transformation
         const tharsternParts = product.parts.map(part => {
-            const partSku = part.productSku; 
+            const partSku = part.productSku;
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
             const tharsternPartID = partEntry ? mapping.Parts[partEntry] : null;
-            
+
             if (!tharsternPartID) return null;
 
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
-            const isSheetWork = part.productionSteps.some(step => 
+            const isSheetWork = part.productionSteps.some(step =>
                 step.machineName && step.machineName.toLowerCase().includes('sheetwork')
             );
 
@@ -225,7 +245,7 @@ app.post('/gelato-webhook', async (req, res) => {
                 "Pages": finalPageCount,
                 "FrontProcess": isNaN(front) ? 4 : front,
                 "BackProcess": isNaN(back) ? 4 : back,
-                "Bleed": hasBleed, 
+                "Bleed": hasBleed,
                 "BleedTop": bleedValue,
                 "BleedBottom": bleedValue,
                 "BleedLeft": bleedValue,
@@ -237,17 +257,16 @@ app.post('/gelato-webhook', async (req, res) => {
             return partObj;
         }).filter(p => p !== null);
 
-        // --- NEW: NOTEPAD BACKING BOARD LOGIC ---
-        // If it's a notepad and Backing Board is "Yes", inject Part 93 (Standard Backing Board)
+        // --- NOTEPAD BACKING BOARD LOGIC ---
         const isNotepad = gelatoSku === 'notepads';
         const needsBackingBoard = getAttribute(product.attributes, 'backingBoardIncluded') === 'Yes';
 
         if (isNotepad && needsBackingBoard) {
             console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
             tharsternParts.push({
-                "ProductTypePartID": 93, // Part ID for Backing Board in Product Type 59
+                "ProductTypePartID": 93,
                 "PaperCode": "GREYBOARD_CODE", // <--- UPDATE THIS to your actual Greyboard code
-                "Pages": 2, // 1 leaf = 2 faces
+                "Pages": 2,
                 "FrontProcess": 0,
                 "BackProcess": 0
             });
@@ -257,13 +276,13 @@ app.post('/gelato-webhook', async (req, res) => {
         const tharsternPayload = {
             "ProductTypeID": mapping.ProductTypeID,
             "Title": jobTitle,
-            "Customer": { "Code": customerCode }, 
+            "Customer": { "Code": customerCode },
             "Quantity": parseInt(estimate.quantity),
             "TotalPrice": parseFloat(estimate.pricing.totalPrice),
-            "IsLocked": false, 
-            "FinishedSize": tharsternSize, 
+            "IsLocked": false,
+            "FinishedSize": tharsternSize,
             "RequiredDateTime": new Date(Date.now() + 86400000).toISOString(),
-            "Ref5": artworkInfo, 
+            "Ref5": artworkInfo,
             "Parts": tharsternParts
         };
 
@@ -278,10 +297,9 @@ app.post('/gelato-webhook', async (req, res) => {
                 { headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } }
             );
         } catch (err) {
-            // Only dump payloads on failure so you can diagnose with `docker logs --tail 100`
             console.error("   🧾 DEBUG (inbound Gelato payload):\n" + safeJsonForLogs(payload));
             console.error("   🧾 DEBUG (outbound Tharstern payload):\n" + safeJsonForLogs(tharsternPayload));
-            throw err; // preserve existing error handling below
+            throw err;
         }
 
         const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
@@ -292,6 +310,20 @@ app.post('/gelato-webhook', async (req, res) => {
         }
 
         console.log("✅ Estimate created. Estimate ID:", estimateId, "| EstimateRef:", estimateRef ?? "N/A");
+
+        // Defaults if stages are skipped
+        let jobId = null;
+        let jobNo = null;
+        let horizonResult = { enabled: false, status: "skipped" };
+
+        // -------------------------
+        // STAGE 2: Create Job + Update Job Fields
+        // -------------------------
+        if (!STAGES.job) {
+            console.log("⏭️  Stage skip: Tharstern job creation disabled (ENABLE_THARSTERN_JOB != true).");
+            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        }
+
         console.log("🛠️  Creating Job from Estimate...");
 
         let jobResponse;
@@ -305,27 +337,22 @@ app.post('/gelato-webhook', async (req, res) => {
             } else {
                 console.error("   Error Message:", err.message);
             }
-
-            throw err; // preserve existing error handling below
+            throw err;
         }
 
         const job = jobResponse.data?.Details?.Job ?? null;
-        const jobId = job?.ID ?? null;
-        const jobNo = job?.JobNo ?? null;
+        jobId = job?.ID ?? null;
+        jobNo = job?.JobNo ?? null;
+
         console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
 
-                // Tharstern: post-create job enrichment (do this BEFORE Horizon)
         if (!jobId) {
             throw new Error("Job created but JobID missing from response");
         }
 
         console.log("🧩 Updating Tharstern job fields (Ref4 Priority, optional Ref1 Sales Rep)...");
 
-        // Priority (UI suspected Ref4). Keep this constant.
         const priorityValue = "Standard";
-
-        // Sales Rep (UI suspected Ref1). Optional: set via env var to avoid guessing.
-        // If you don’t set THARSTERN_SALES_REP_REF1, we will not touch Ref1 at all.
         const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
 
         try {
@@ -338,7 +365,6 @@ app.post('/gelato-webhook', async (req, res) => {
         } catch (err) {
             console.error("❌ Job update failed:", err.message);
 
-            // Dump minimal debug payload to diagnose quickly
             console.error("   🧾 DEBUG (job update request):\n" + safeJsonForLogs({
                 JobID: jobId,
                 Ref4: priorityValue,
@@ -349,11 +375,21 @@ app.post('/gelato-webhook', async (req, res) => {
                 console.error("   API Detail:", safeJsonForLogs(err.response.data));
             }
 
-            throw err; // preserve behaviour: fail webhook => no 200 back to Gelato
+            throw err;
         }
 
-        // Horizon: create order via OPXML (only if ENABLE_HORIZON=true)
-        let horizonResult = { enabled: false, status: "skipped" };
+        // -------------------------
+        // STAGE 3: Horizon + SORD writeback
+        // -------------------------
+        if (!STAGES.horizon) {
+            console.log("⏭️  Stage skip: Horizon disabled (ENABLE_HORIZON != true).");
+            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        }
+
+        // Safety: Horizon requires a job
+        if (!STAGES.job) {
+            throw new Error("ENABLE_HORIZON is true but ENABLE_THARSTERN_JOB is false. Horizon stage requires a Tharstern job.");
+        }
 
         try {
             const buyersOrderNumber = jobId
@@ -381,63 +417,58 @@ app.post('/gelato-webhook', async (req, res) => {
                 deliveryInformation
             });
 
+            // createHorizonOrderFromGelato also has its own ENABLE_HORIZON check,
+            // but we gate it above anyway. Still, handle the return shape safely:
             if (!horizonResult.enabled) {
-                console.log("ℹ️  Horizon disabled (ENABLE_HORIZON != true). Skipping.");
-            } else {
-                if (horizonResult.status !== "created") {
-                    throw new Error("Horizon enabled but order was not created");
-                }
-
-                // Writeback: Horizon SORD ref -> Tharstern Job CustomerRef1
-                const sordRefRaw = horizonResult.sordRef || null;
-
-                if (!sordRefRaw) {
-                    throw new Error(
-                        "Horizon order created but no sordRef returned; cannot write back to Tharstern CustomerRef1"
-                    );
-                }
-
-                // Tharstern truncates over 32 chars, be explicit
-                const sordRef = String(sordRefRaw).slice(0, 32);
-
-                console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
-
-                try {
-                    await updateJobFields(authHeader, jobId, {
-                        CustomerRef1: sordRef
-                    });
-
-                    console.log("✅ Tharstern job updated: CustomerRef1 set to SORD reference");
-                } catch (err) {
-                    console.error("❌ Failed to write SORD ref back to Tharstern (CustomerRef1):", err.message);
-
-                    console.error(
-                        "   🧾 DEBUG (Tharstern job update request):\n" +
-                        safeJsonForLogs({
-                            JobID: jobId,
-                            CustomerRef1: sordRef
-                        })
-                    );
-
-                    if (err.response) {
-                        console.error("   API Detail:", safeJsonForLogs(err.response.data));
-                    }
-
-                    throw err; // do NOT return 200 to Gelato
-                }
-
-                console.log(
-                    `✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`
-                );
+                console.log("ℹ️  Horizon disabled inside module (ENABLE_HORIZON != true). Skipping.");
+                return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
             }
+
+            if (horizonResult.status !== "created") {
+                throw new Error("Horizon enabled but order was not created");
+            }
+
+            const sordRefRaw = horizonResult.sordRef || null;
+            if (!sordRefRaw) {
+                throw new Error("Horizon order created but no sordRef returned; cannot write back to Tharstern CustomerRef1");
+            }
+
+            const sordRef = String(sordRefRaw).slice(0, 32);
+
+            console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
+
+            try {
+                await updateJobFields(authHeader, jobId, {
+                    CustomerRef1: sordRef
+                });
+
+                console.log("✅ Tharstern job updated: CustomerRef1 set to SORD reference");
+            } catch (err) {
+                console.error("❌ Failed to write SORD ref back to Tharstern (CustomerRef1):", err.message);
+
+                console.error(
+                    "   🧾 DEBUG (Tharstern job update request):\n" +
+                    safeJsonForLogs({
+                        JobID: jobId,
+                        CustomerRef1: sordRef
+                    })
+                );
+
+                if (err.response) {
+                    console.error("   API Detail:", safeJsonForLogs(err.response.data));
+                }
+
+                throw err;
+            }
+
+            console.log(`✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`);
         } catch (err) {
-            // Do NOT dump full payloads here, keep your logging philosophy:
-            // provide actionable error detail without noise
             console.error("❌ Horizon OPXML error:", err.message);
-            throw err; // preserve the existing behaviour: fail the webhook => no 200 back to Gelato
+            throw err;
         }
 
-        res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        // Full success (all enabled stages completed)
+        return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
 
     } catch (error) {
         console.error("❌ Error:", error.message);
