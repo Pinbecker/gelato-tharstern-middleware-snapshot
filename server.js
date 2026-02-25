@@ -356,7 +356,10 @@ app.post('/gelato-webhook', async (req, res) => {
         let horizonResult = { enabled: false, status: "skipped" };
 
         try {
-            const buyersOrderNumber = jobId ? `Tharstern JobID: ${jobId}` : `Tharstern JobID: UNKNOWN`;
+            const buyersOrderNumber = jobId
+                ? `Tharstern JobID: ${jobId}`
+                : `Tharstern JobID: UNKNOWN`;
+
             const lineDescription = "Gelato placeholder line";
 
             console.log(`📦 Horizon: Posting OPXML order (BuyersOrderNumber: ${buyersOrderNumber})...`);
@@ -378,10 +381,54 @@ app.post('/gelato-webhook', async (req, res) => {
                 deliveryInformation
             });
 
-            if (horizonResult.enabled) {
-                console.log(`✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`);
-            } else {
+            if (!horizonResult.enabled) {
                 console.log("ℹ️  Horizon disabled (ENABLE_HORIZON != true). Skipping.");
+            } else {
+                if (horizonResult.status !== "created") {
+                    throw new Error("Horizon enabled but order was not created");
+                }
+
+                // Writeback: Horizon SORD ref -> Tharstern Job CustomerRef1
+                const sordRefRaw = horizonResult.sordRef || null;
+
+                if (!sordRefRaw) {
+                    throw new Error(
+                        "Horizon order created but no sordRef returned; cannot write back to Tharstern CustomerRef1"
+                    );
+                }
+
+                // Tharstern truncates over 32 chars, be explicit
+                const sordRef = String(sordRefRaw).slice(0, 32);
+
+                console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
+
+                try {
+                    await updateJobFields(authHeader, jobId, {
+                        CustomerRef1: sordRef
+                    });
+
+                    console.log("✅ Tharstern job updated: CustomerRef1 set to SORD reference");
+                } catch (err) {
+                    console.error("❌ Failed to write SORD ref back to Tharstern (CustomerRef1):", err.message);
+
+                    console.error(
+                        "   🧾 DEBUG (Tharstern job update request):\n" +
+                        safeJsonForLogs({
+                            JobID: jobId,
+                            CustomerRef1: sordRef
+                        })
+                    );
+
+                    if (err.response) {
+                        console.error("   API Detail:", safeJsonForLogs(err.response.data));
+                    }
+
+                    throw err; // do NOT return 200 to Gelato
+                }
+
+                console.log(
+                    `✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`
+                );
             }
         } catch (err) {
             // Do NOT dump full payloads here, keep your logging philosophy:

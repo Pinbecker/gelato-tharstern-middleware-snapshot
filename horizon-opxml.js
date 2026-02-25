@@ -101,6 +101,22 @@ async function getCustomerAddressesV2(baseUrl, headers, customerId) {
   return list;
 }
 
+async function findOrderByCustomerReferenceV2(baseUrl, headers, { customerReference, customerId }) {
+  const url =
+    `${baseUrl}/api/v2/Orders` +
+    `?customerReference=${encodeURIComponent(customerReference)}` +
+    (customerId ? `&customerId=${encodeURIComponent(customerId)}` : "") +
+    `&limit=1&offset=0&version=v2`;
+
+  const resp = await axios.get(url, { headers });
+  const data = resp.data;
+
+  const list = Array.isArray(data?.responseData) ? data.responseData : [];
+  if (list.length < 1) return null;
+
+  return list[0]; // should contain .reference (SORD...) and .id
+}
+
 function selectMainAddress(addresses) {
   const main = addresses.find(a => a && a.mainAddress === true);
   if (main) return main;
@@ -263,11 +279,29 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
   // 4) Post OPXML (V1)
   await postOpxmlV1(baseUrl, headers, opxml);
 
+  // 5) Deterministic lookup: find the created order by customerReference (BuyersOrderNumber)
+  const found = await findOrderByCustomerReferenceV2(baseUrl, headers, {
+    customerReference: buyersOrderNumber,
+    customerId: trader.id
+  });
+
+  const sordRef = found?.reference || null;
+  const orderId = found?.id || null;
+
+  if (!sordRef) {
+    throw new Error(
+      `Horizon OPXML posted (204) but SORD reference lookup failed. ` +
+      `No order found for customerReference="${buyersOrderNumber}" customerId=${trader.id}`
+    );
+  }
+
   return {
     enabled: true,
     status: "created",
     customerId: trader.id,
-    mainAddressId: main.id
+    mainAddressId: main.id,
+    sordRef,
+    orderId
   };
 }
 
