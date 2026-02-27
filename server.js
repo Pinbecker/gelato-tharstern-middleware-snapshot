@@ -19,6 +19,8 @@ let libraryPapers = [];
 let productMap = {};
 let pressMap = {};
 let paperMap = {};
+let sizeMap = {};
+
 
 function envTrue(name, defaultValue = false) {
     const raw = process.env[name];
@@ -38,21 +40,37 @@ const STAGES = {
  */
 function loadData() {
     try {
+        // ---- Papers library (Reference_Data/Papers.json) ----
         const buffer = fs.readFileSync(path.join(DATA_DIR, 'Papers.json'));
         let content = (buffer[0] === 0xFF && buffer[1] === 0xFE) ? buffer.toString('utf16le') : buffer.toString('utf8');
         if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
         const json = JSON.parse(content);
         libraryPapers = (json.Details && json.Details.Items) ? json.Details.Items : (json.Items || json);
-        
+
+        // ---- Required mapping files ----
         productMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'ProductMap.json'), 'utf8'));
         pressMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'PressMap.json'), 'utf8'));
 
+        // ---- Optional mapping files ----
         const paperMapPath = path.join(MAPPING_DIR, 'PaperMap.json');
         if (fs.existsSync(paperMapPath)) {
             paperMap = JSON.parse(fs.readFileSync(paperMapPath, 'utf8'));
+        } else {
+            paperMap = {};
         }
-        
-        console.log(`✅ Loaded Data: ${libraryPapers.length} papers, ${Object.keys(paperMap).length} mappings.`);
+
+        const sizeMapPath = path.join(MAPPING_DIR, 'SizeMap.json');
+        if (fs.existsSync(sizeMapPath)) {
+            sizeMap = JSON.parse(fs.readFileSync(sizeMapPath, 'utf8'));
+        } else {
+            sizeMap = {};
+        }
+
+        console.log(
+            `✅ Loaded Data: ${libraryPapers.length} papers, ` +
+            `${Object.keys(paperMap).length} paper mappings, ` +
+            `${Object.keys(sizeMap).length} size mappings.`
+        );
     } catch (e) {
         console.error("❌ Data Load Error:", e.message);
         process.exit(1);
@@ -129,6 +147,14 @@ async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
     });
 }
 
+class ValidationError extends Error {
+    constructor(message, details = {}) {
+        super(message);
+        this.name = "ValidationError";
+        this.details = details;
+    }
+}
+
 
 
 /**
@@ -203,8 +229,10 @@ app.post('/gelato-webhook', async (req, res) => {
         // 3. Sizing Logic
         const gelatoSize = getAttribute(product.attributes, 'finishedSize');
         let tharsternSize;
+
         if (gelatoSize && gelatoSize !== "Custom Size") {
-            tharsternSize = { "Code": gelatoSize };
+            const mappedSize = sizeMap[gelatoSize] || gelatoSize;
+            tharsternSize = { "Code": mappedSize };
         } else {
             tharsternSize = {
                 "Width": parseFloat(getAttribute(product.attributes, 'finishedWidth')),
@@ -237,7 +265,21 @@ app.post('/gelato-webhook', async (req, res) => {
             const gelatoMachineName = printStep?.machineName;
             const tharsternPressName = pressMap[gelatoMachineName] || null;
 
-            const [front, back] = (getAttribute(part.attributes, 'color') || "4/4").split('/').map(Number);
+            const colourRaw = getAttribute(part.attributes, 'color') || "4/4";
+            const [front, back] = colourRaw.split('/').map(Number);
+
+            // 🚫 Intentionally fail for "no printing" jobs (0/0) for now
+            if (front === 0 && back === 0) {
+                console.error("⚠️ No-print (0/0) received from Gelato. This is intentionally blocked for now.");
+                console.error(`   Gelato SKU: ${gelatoSku}`);
+                console.error(`   Part SKU: ${partSku}`);
+                console.error(`   Colour: ${colourRaw}`);
+                console.error(`   PaperCode: ${paperCode}`);
+                console.error(`   Pages: ${finalPageCount}`);
+                console.error("   Reason: Tharstern estimation rejects 0/0 with 'no suitable ink profiles', and no-print mode is not implemented yet.");
+
+                throw new Error(`NO_PRINTING_NOT_SUPPORTED: Estimate ${estimate.estimateNumber} color ${colourRaw} for SKU ${gelatoSku} (part ${partSku}).`);
+            }
 
             const partObj = {
                 "ProductTypePartID": parseInt(tharsternPartID),
@@ -265,7 +307,7 @@ app.post('/gelato-webhook', async (req, res) => {
             console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
             tharsternParts.push({
                 "ProductTypePartID": 93,
-                "PaperCode": "GREYBOARD_CODE", // <--- UPDATE THIS to your actual Greyboard code
+                "PaperCode": "BACKINGBOARD", // <--- UPDATE THIS to your actual Greyboard code
                 "Pages": 2,
                 "FrontProcess": 0,
                 "BackProcess": 0

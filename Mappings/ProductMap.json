@@ -1,121 +1,121 @@
 {
-    "flat-products": {
-        "ProductTypeID": 39,
-        "Note": "Leaflets & Flyers (un-folded) -> Letterheads 2pp (Closest Match)",
-        "Parts": {
-            "inner": 55
-        }
-    },
-    "folded-leaflets": {
-        "ProductTypeID": 42,
-        "Note": "Folded Leaflets",
-        "Parts": {
-            "inner": 58
-        }
-    },
-    "stitched-book": {
-        "ProductTypeID": 47,
-        "Note": "Saddle Stitched Book with Cover",
-        "Parts": {
-            "cover": 63,
-            "inner": 64
-        }
-    },
-    "pur-softback-books": {
-        "ProductTypeID": 50,
-        "Note": "PUR Bound Book",
-        "Parts": {
-            "cover": 68,
-            "inner": 69
-        }
-    },
-    "wire-o-bound-book": {
-        "ProductTypeID": 73,
-        "Note": "Wiro Bound Book",
-        "Parts": {
-            "cover": 124,
-            "inner": 125
-        }
-    },
-    "hardback-casebound-books": {
-        "ProductTypeID": 49,
-        "Note": "Hardback - Casebound -> Mapped to Perfect Bound (Closest match in list)",
-        "Parts": {
-            "cover": 66,
-            "inner": 67
-        }
-    },
-    "coil-bound-book": {
-        "ProductTypeID": 93,
-        "Note": "Coil Bound Book",
-        "Parts": {
-            "cover": 208,
-            "inner": 209
-        }
-    },
-    "notepads": {
-        "ProductTypeID": 59,
-        "Note": "Notepads -> Single Leaf Pads",
-        "Parts": {
-            "inner": 92,
-            "cover": 91
-        }
-    },
-    "die-cut": {
-        "ProductTypeID": 45,
-        "Note": "Die Cut -> Leaflets 2pp (assuming simple flat item)",
-        "Parts": {
-            "inner": 61
-        }
-    },
-    "board": {
-        "ProductTypeID": 46,
-        "Note": "Board -> Posters (Closest match for large format)",
-        "Parts": {
-            "inner": 62
-        }
-    },
-    "banner": {
-        "ProductTypeID": 52,
-        "Note": "Banner -> Banner Vinyl (cc)",
-        "Parts": {
-            "inner": 77
-        }
-    },
-    "vinyl": {
-        "ProductTypeID": 52,
-        "Note": "Vinyl -> Banner Vinyl (cc)",
-        "Parts": {
-            "inner": 77
-        }
-    },
-    "pull-up-banner": {
-        "ProductTypeID": 55,
-        "Note": "Pull Up Banner -> Roller Banners",
-        "Parts": {
-            "inner": 80
-        }
-    },
-    "envelope": {
-        "ProductTypeID": 70,
-        "Note": "Envelope -> Envelope Printing",
-        "Parts": {
-            "inner": 118
-        }
-    },
-    "merchandise": {
-        "ProductTypeID": 77,
-        "Note": "Merchandise -> All Processes (Unusual)",
-        "Parts": {
-            "inner": 134
-        }
-    },
-    "calendars": {
-        "ProductTypeID": 73,
-        "Note": "Calendars -> Wiro Bound Book (Closest Match)",
-        "Parts": {
-            "cover": 124,
-            "inner": 125
-        }
+  "flat-products": {
+    "ProductTypeID": 45,
+    "Note": "Leaflets 2pp",
+    "Parts": {
+      "inner": 61
     }
+  },
+  "folded-leaflets": {
+    "ProductTypeID": 42,
+    "Note": "Folded Leaflets",
+    "Parts": {
+      "inner": 58
+    }
+  },
+  "stitched-book": {
+    "ProductTypeID": 47,
+    "Note": "Saddle Stitched Book with Cover",
+    "Parts": {
+      "cover": 63,
+      "inner": 64
+    }
+  },
+  "pur-softback-books": {
+    "ProductTypeID": 50,
+    "Note": "PUR Bound Book",
+    "Parts": {
+      "cover": 68,
+      "inner": 69
+    }
+  },
+  "wire-o-bound-book": {
+    "ProductTypeID": 73,
+    "Note": "Wiro Bound Book",
+    "Parts": {
+      "cover": 124,
+      "inner": 125
+    }
+  },
+  "hardback-casebound-books": {
+    "ProductTypeID": 49,
+    "Note": "Hardback - Casebound Books",
+    "Parts": {
+      "cover": 66,
+      "inner": 67
+    }
+  },
+  "coil-bound-book": {
+    "ProductTypeID": 93,
+    "Note": "Coil Bound Book",
+    "Parts": {
+      "cover": 208,
+      "inner": 209
+    }
+  },
+  "notepads": {
+    "ProductTypeID": 59,
+    "Note": "Single Leaf Pads",
+    "Parts": {
+      "inner": 92,
+      "cover": 91
+    }
+  },
+  "die-cut": {
+    "ProductTypeID": 45,
+    "Note": "Leaflets 2pp",
+    "Parts": {
+      "inner": 61
+    }
+  },
+  "board": {
+    "ProductTypeID": 46,
+    "Note": "Posters",
+    "Parts": {
+      "inner": 62
+    }
+  },
+  "banner": {
+    "ProductTypeID": 52,
+    "Note": "Banner Vinyl (cc)",
+    "Parts": {
+      "inner": 77
+    }
+  },
+  "vinyl": {
+    "ProductTypeID": 52,
+    "Note": "Banner Vinyl (cc)",
+    "Parts": {
+      "inner": 77
+    }
+  },
+  "pull-up-banner": {
+    "ProductTypeID": 55,
+    "Note": "Roller Banners",
+    "Parts": {
+      "inner": 80
+    }
+  },
+  "envelope": {
+    "ProductTypeID": 70,
+    "Note": "Envelope Printing",
+    "Parts": {
+      "inner": 118
+    }
+  },
+  "merchandise": {
+    "ProductTypeID": 77,
+    "Note": "All Processes",
+    "Parts": {
+      "inner": 134
+    }
+  },
+  "calendars": {
+    "ProductTypeID": 73,
+    "Note": "Wiro Bound Book",
+    "Parts": {
+      "cover": 124,
+      "inner": 125
+    }
+  }
 }

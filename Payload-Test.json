@@ -1,18 +1,18 @@
 {
   "schemaVersion": "v1",
-  "jobId": "f5977c9d-3725-4eeb-b7c5-2bfac9c3bb94",
-  "attemptId": "df2f0ac5-95b7-4e56-adf8-6f1bd9ad5fa2",
-  "quoteId": "14d51bb6-a84b-4602-9dd2-b68b7a5a5c2e",
-  "jobName": "Business Cards",
-  "estimateNumber": 334,
+  "jobId": "6220deee-0ec2-4a95-a2cc-08e7e798386f",
+  "attemptId": "d8f91931-9473-4af1-b299-1e65d2f38fb1",
+  "quoteId": "3894738a-72c4-49c5-b7f5-f5a51b16ea21",
+  "jobName": "Christmas Cards",
+  "estimateNumber": 363,
   "estimate": [
     {
-      "estimateId": "b585ae1d-5897-43c9-9348-a6197ec592fa",
-      "status": "draft",
-      "quantity": 500,
+      "estimateId": "51806d77-f52f-4c99-849e-eeb3b140dd91",
+      "status": "inbound_request",
+      "quantity": 100,
       "pricing": {
-        "price": 49.46,
-        "totalPrice": 49.46,
+        "price": 17.74,
+        "totalPrice": 17.74,
         "rebates": 0,
         "rebateValue": 0
       },
@@ -22,20 +22,20 @@
           "productSku": "flat-products",
           "attributes": [
             {
-              "key": "finishedSize",
-              "value": "Business Card (Europe)"
-            },
-            {
               "key": "finishedSizeOrientation",
               "value": "Portrait"
             },
             {
+              "key": "finishedSize",
+              "value": "A4"
+            },
+            {
               "key": "finishedWidth",
-              "value": 85
+              "value": 210
             },
             {
               "key": "finishedHeight",
-              "value": 55
+              "value": 297
             },
             {
               "key": "gutterGrindOff",
@@ -71,7 +71,7 @@
             },
             {
               "key": "totalWeight",
-              "value": 0.82
+              "value": 0.75
             },
             {
               "key": "spineWidth",
@@ -89,7 +89,173 @@
             },
             {
               "key": "isDigital",
-              "value": true
+              "value": false
+            },
+            {
+              "key": "pressHours",
+              "value": 0
+            }
+          ],
+          "productionSteps": [
+            {
+              "machineName": "booklet_maker",
+              "machineType": "booklet_maker",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "cut_guillotine",
+              "machineType": "cut_guillotine",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "deboss_emboss",
+              "machineType": "deboss_emboss",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "die_cutting",
+              "machineType": "die_cutting",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "folder_stahl",
+              "machineType": "folder_stahl",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "gbx_binding",
+              "machineType": "gbx_binding",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_B2_double",
+              "machineType": "laminaiton_b2_double",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_B2_single",
+              "machineType": "laminaiton_b2_single",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_SRA2_double",
+              "machineType": "laminaiton_sra2_double",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "laminaiton_SRA2_single",
+              "machineType": "laminaiton_sra2_single",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "pad_gluing",
+              "machineType": "pad_gluing",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "perforation_m_fsn2",
+              "machineType": "perforation_m_fsn2",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "ring_binding",
+              "machineType": "ring_binding",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "rounded_corner",
+              "machineType": "rounded_corner",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "saddle_stitching",
+              "machineType": "saddle_stitching",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
+            },
+            {
+              "machineName": "uv_coating",
+              "machineType": "uv_coating",
+              "attributes": [
+                {
+                  "key": "value",
+                  "value": false
+                }
+              ]
             }
           ],
           "parts": [
@@ -97,117 +263,30 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
-                },
-                {
-                  "key": "customColor",
-                  "value": {
-                    "back": [
-                      {
-                        "name": "CMYK",
-                        "value": "4"
-                      },
-                      {
-                        "name": "White Ink",
-                        "value": false
-                      },
-                      {
-                        "name": "1 Spot Color",
-                        "value": false
-                      },
-                      {
-                        "name": "2 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "3 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "4 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "Metallics",
-                        "value": false
-                      },
-                      {
-                        "name": "Flourescents",
-                        "value": false
-                      }
-                    ],
-                    "front": [
-                      {
-                        "name": "CMYK",
-                        "value": "4"
-                      },
-                      {
-                        "name": "White Ink",
-                        "value": false
-                      },
-                      {
-                        "name": "1 Spot Color",
-                        "value": false
-                      },
-                      {
-                        "name": "2 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "3 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "4 Spot Colors",
-                        "value": false
-                      },
-                      {
-                        "name": "Metallics",
-                        "value": false
-                      },
-                      {
-                        "name": "Flourescents",
-                        "value": false
-                      }
-                    ]
-                  }
-                },
-                {
-                  "key": "bleed",
-                  "value": 3
+                  "key": "color",
+                  "value": "0/0"
                 },
                 {
                   "key": "sheetCount",
-                  "value": 25
+                  "value": 50
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Xerox Iridesse",
-                  "machineType": "prepress",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 5
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "substrate",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-350-450x320"
+                      "value": "uncoated-120-450x320"
                     },
                     {
                       "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "Uncoated"
                     },
                     {
                       "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    SRA3    350G/SM"
+                      "value": "Coral Digital    SRA3    120G/SM"
                     },
                     {
                       "key": "substrateWidth",
@@ -219,15 +298,15 @@
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 350
+                      "value": 120
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.364
+                      "value": 0.142
                     },
                     {
                       "key": "price",
-                      "value": 8.020467
+                      "value": 1.9439999999999995
                     }
                   ]
                 },
@@ -237,24 +316,7 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 9
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
-                  "machineType": "print",
-                  "attributes": [
-                    {
-                      "key": "pressHours",
-                      "value": 0.05692537313432836
-                    },
-                    {
-                      "key": "price",
-                      "value": 5.157574626865672
+                      "value": 6.2
                     }
                   ],
                   "tags": [
@@ -269,12 +331,13 @@
     }
   ],
   "customer": {
-    "name": "Andy Gaulton",
-    "email": "agaulton@tbsg.co.uk"
+    "name": "David Echevarria",
+    "email": "david.echevarria@gelato.com",
+    "phone": "67992211"
   },
   "createdBy": {
-    "name": "Andy Gaulton",
-    "email": "agaulton@tbsg.co.uk"
+    "name": "David Echevarria",
+    "email": "david.echevarria@gelato.com"
   },
   "sentBy": {
     "name": "Daniel Coakes",
@@ -291,14 +354,6 @@
             "productSku": "shipment-packages",
             "attributes": [
               {
-                "key": "itemsPerPackage",
-                "value": 2951
-              },
-              {
-                "key": "delivery-quantity",
-                "value": 1
-              },
-              {
                 "key": "packagingType",
                 "value": "12x9x3"
               },
@@ -309,6 +364,14 @@
               {
                 "key": "delivery-package",
                 "value": "12x9x3"
+              },
+              {
+                "key": "itemsPerPackage",
+                "value": 645
+              },
+              {
+                "key": "delivery-quantity",
+                "value": 1
               }
             ]
           }
@@ -327,7 +390,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "fresg"
+      "value": "vgfdzgbv"
     },
     {
       "key": "internal-instructions",
@@ -338,5 +401,5 @@
       "value": ""
     }
   ],
-  "created": "2026-02-18T12:53:42.953493Z"
+  "created": "2026-02-20T10:47:51.850974Z"
 }
