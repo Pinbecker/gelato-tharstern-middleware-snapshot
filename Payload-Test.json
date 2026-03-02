@@ -1,39 +1,37 @@
 {
   "schemaVersion": "v1",
-  "jobId": "787d7cd4-5cb8-4ec4-b48d-0c9c2a7c9336",
-  "attemptId": "2da348c8-0f65-4eab-a080-2951e1fa89d2",
-  "quoteId": "521ff23c-ad00-4084-b62c-8449168c8724",
-  "jobName": "Folded Leaflets",
-  "estimateNumber": 277,
+  "jobId": "75fe6152-7a3e-4c00-a49d-7f318f55430d",
+  "attemptId": "653bedc7-d7fd-4988-8a7b-3373be06d4c5",
+  "quoteId": "2ae8ae7b-2025-4d24-b0b5-d1d405194869",
+  "jobName": "TESTING:  Pullup Rollerbanner  (800mm, ECONOMY)",
+  "estimateNumber": 405,
   "estimate": [
     {
-      "estimateId": "6db1551f-d0e6-44ca-b956-3b81148ad694",
+      "estimateId": "6354d803-d60a-4edd-baba-eacb2cb8d1c9",
       "status": "draft",
-      "quantity": 500,
+      "quantity": 1,
       "pricing": {
-        "price": 137.16,
-        "totalPrice": 137.16
+        "price": 69.07,
+        "totalPrice": 69.07,
+        "rebates": 0,
+        "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "folded-leaflets",
+          "productSku": "pull-up-banner",
           "attributes": [
             {
-              "key": "finishedSizeOrientation",
-              "value": "Portrait"
-            },
-            {
               "key": "finishedSize",
-              "value": "A4"
+              "value": "800 x 2250"
             },
             {
               "key": "finishedWidth",
-              "value": 210
+              "value": 800
             },
             {
               "key": "finishedHeight",
-              "value": 297
+              "value": 2250
             },
             {
               "key": "gutterGrindOff",
@@ -65,11 +63,7 @@
             },
             {
               "key": "productName",
-              "value": "Folded Leaflets"
-            },
-            {
-              "key": "totalWeight",
-              "value": 9.36
+              "value": "Pull Up Banner"
             },
             {
               "key": "spineWidth",
@@ -77,17 +71,17 @@
             },
             {
               "key": "model",
-              "value": "paper_calc"
+              "value": "large_format_calc"
             },
             {
               "key": "tags",
               "value": [
-                "litho"
+                "digital large"
               ]
             },
             {
               "key": "isDigital",
-              "value": false
+              "value": true
             }
           ],
           "parts": [
@@ -95,116 +89,125 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
+                  "key": "whiteInkOnly",
+                  "value": false
                 },
                 {
-                  "key": "pageCount",
-                  "value": "4 panel (Half fold)"
+                  "key": "tileOverlapEnabled",
+                  "value": false
                 },
                 {
-                  "key": "color",
-                  "value": "4/4"
+                  "key": "tileGap",
+                  "value": 0
+                },
+                {
+                  "key": "printedSides",
+                  "value": "Single Sided"
+                },
+                {
+                  "key": "material",
+                  "value": "Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
+                },
+                {
+                  "key": "thickness",
+                  "value": "300 mm"
                 },
                 {
                   "key": "bleed",
-                  "value": 6
+                  "value": 3
                 },
                 {
                   "key": "sheetCount",
-                  "value": 275
+                  "value": 1.08
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 24.23333333333333
+                      "value": 0
                     }
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-150-640x450"
-                    },
-                    {
-                      "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "antalis-coala-stay-flat-roller-banner-300micron-914mm-wide-roll-410-914x50000"
                     },
                     {
                       "key": "substrateName",
-                      "value": "Essential Silk    SRA2    150G/SM"
+                      "value": "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 640
+                      "value": 914
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 450
+                      "value": 50000
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 150
+                      "value": 410
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.131
+                      "value": 300
                     },
                     {
                       "key": "price",
-                      "value": 31.406680799999993
+                      "value": 6.903522432000001
                     }
                   ]
                 },
                 {
-                  "machineName": "Guillotine 1",
-                  "machineType": "cut",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 6.2
-                    }
-                  ],
-                  "tags": [
-                    "litho"
-                  ]
-                },
-                {
-                  "machineName": "Horizon AFC-566AKT",
-                  "machineType": "fold",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 8.588000000000001
-                    }
-                  ],
-                  "tags": [
-                    "litho"
-                  ]
-                },
-                {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.04583333333333333
+                      "value": 0.3201754385964912
                     },
                     {
                       "key": "price",
-                      "value": 8.866141706666665
+                      "value": 10.74859649122807
                     }
-                  ],
-                  "tags": [
-                    "litho"
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "large_flormat_impose_file",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 10
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "rollup_banner_trimming",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 1.1099999999999999
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "pull_up_banner_mechanism",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 12.68
+                    }
                   ]
                 }
               ]
@@ -215,59 +218,18 @@
     }
   ],
   "customer": {
-    "id": "d1de999d-d9d0-4f06-b947-7233420a36c9",
-    "name": "First Circle Packaging Limited",
-    "email": "dcoakes@tbsg.co.uk",
-    "customerReferenceId": "fir015",
-    "currency": "GBP",
-    "accountIdentifier": "FIR015",
-    "defaultVatRate": 20,
-    "paymentTerms": 30
+    "name": "Chris Smith",
+    "email": "csmith@tbsg.co.uk"
   },
   "createdBy": {
-    "name": "Daniel Coakes",
-    "email": "dcoakes@tbsg.co.uk"
+    "name": "Chris Smith",
+    "email": "csmith@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
     "email": "dcoakes@tbsg.co.uk"
   },
-  "delivery": {
-    "shipments": [
-      {
-        "destination": "Domestic",
-        "deliveryTime": "Standard",
-        "deliveryMethod": "Next day working day",
-        "products": [
-          {
-            "productSku": "shipment-packages",
-            "attributes": [
-              {
-                "key": "packagingType",
-                "value": "12x9x3"
-              },
-              {
-                "key": "delivery-packageQuantity",
-                "value": 2
-              },
-              {
-                "key": "delivery-package",
-                "value": "12x9x3"
-              },
-              {
-                "key": "itemsPerPackage",
-                "value": 258
-              },
-              {
-                "key": "delivery-quantity",
-                "value": 2
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
+  "delivery": {},
   "metadata": [
     {
       "key": "currency",
@@ -279,7 +241,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "supplied"
+      "value": "gresg"
     },
     {
       "key": "internal-instructions",
@@ -290,5 +252,5 @@
       "value": ""
     }
   ],
-  "created": "2026-01-30T10:02:43.238341Z"
+  "created": "2026-02-23T02:03:30.096675Z"
 }

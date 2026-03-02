@@ -12,33 +12,65 @@ app.use(express.json());
 const THARSTERN_URL = process.env.THARSTERN_BASEURL; 
 const DATA_DIR = path.join(__dirname, 'Reference_Data');
 const MAPPING_DIR = path.join(__dirname, 'Mappings');
+const { createHorizonOrderFromGelato } = require('./horizon-opxml');
 
 // State Variables
 let libraryPapers = [];
 let productMap = {};
 let pressMap = {};
 let paperMap = {};
+let sizeMap = {};
+
+
+function envTrue(name, defaultValue = false) {
+    const raw = process.env[name];
+    if (raw === undefined || raw === null || raw === "") return defaultValue;
+    return String(raw).trim().toLowerCase() === "true";
+}
+
+const STAGES = {
+    estimate: envTrue("ENABLE_THARSTERN_ESTIMATE", true),
+    job: envTrue("ENABLE_THARSTERN_JOB", true),
+    horizon: envTrue("ENABLE_HORIZON", false)
+};
+
 
 /**
  * Loads all reference JSON data and mapping files into memory
  */
 function loadData() {
     try {
+        // ---- Papers library (Reference_Data/Papers.json) ----
         const buffer = fs.readFileSync(path.join(DATA_DIR, 'Papers.json'));
         let content = (buffer[0] === 0xFF && buffer[1] === 0xFE) ? buffer.toString('utf16le') : buffer.toString('utf8');
         if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
         const json = JSON.parse(content);
         libraryPapers = (json.Details && json.Details.Items) ? json.Details.Items : (json.Items || json);
-        
+
+        // ---- Required mapping files ----
         productMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'ProductMap.json'), 'utf8'));
         pressMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'PressMap.json'), 'utf8'));
 
+        // ---- Optional mapping files ----
         const paperMapPath = path.join(MAPPING_DIR, 'PaperMap.json');
         if (fs.existsSync(paperMapPath)) {
             paperMap = JSON.parse(fs.readFileSync(paperMapPath, 'utf8'));
+        } else {
+            paperMap = {};
         }
-        
-        console.log(`✅ Loaded Data: ${libraryPapers.length} papers, ${Object.keys(paperMap).length} mappings.`);
+
+        const sizeMapPath = path.join(MAPPING_DIR, 'SizeMap.json');
+        if (fs.existsSync(sizeMapPath)) {
+            sizeMap = JSON.parse(fs.readFileSync(sizeMapPath, 'utf8'));
+        } else {
+            sizeMap = {};
+        }
+
+        console.log(
+            `✅ Loaded Data: ${libraryPapers.length} papers, ` +
+            `${Object.keys(paperMap).length} paper mappings, ` +
+            `${Object.keys(sizeMap).length} size mappings.`
+        );
     } catch (e) {
         console.error("❌ Data Load Error:", e.message);
         process.exit(1);
@@ -75,6 +107,55 @@ async function getTharsternToken() {
         throw new Error("Auth Error: " + err.message); 
     }
 }
+
+async function createJobFromEstimate(authHeader, estimateId) {
+    // Swagger says EstimateID is required.
+    const body = { EstimateID: estimateId };
+
+    // We only need basic detail for now.
+    const url = `${THARSTERN_URL}/api/job/createfromestimate?jobDetailLevel=Basic`;
+
+    return axios.post(url, body, {
+        headers: {
+            'Authorization': authHeader,
+            'Content-Type': 'application/json'
+        }
+    });
+}
+
+async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
+    if (!jobId) throw new Error("updateJobFields called with missing jobId");
+
+    // Build a minimal body:
+    // - JobID is required
+    // - Only include fields that are NOT null/undefined (so we don’t overwrite by accident)
+    const body = { JobID: jobId };
+
+    for (const [key, value] of Object.entries(fieldsToUpdate || {})) {
+        if (value !== undefined && value !== null) {
+            body[key] = value;
+        }
+    }
+
+    const url = `${THARSTERN_URL}/api/job/update`;
+
+    return axios.post(url, body, {
+        headers: {
+            'Authorization': authHeader,
+            'Content-Type': 'application/json'
+        }
+    });
+}
+
+class ValidationError extends Error {
+    constructor(message, details = {}) {
+        super(message);
+        this.name = "ValidationError";
+        this.details = details;
+    }
+}
+
+
 
 /**
  * Paper Lookup (Manual Map -> Partial Library Match)
@@ -113,9 +194,16 @@ function getMetadata(metadataArray, key) {
  */
 app.post('/gelato-webhook', async (req, res) => {
     console.log("\n🔔 Received Gelato Order!");
-    
-    
+
     try {
+        // Log switches once per request
+        console.log("⚙️  Stage switches:", safeJsonForLogs(STAGES, 2000));
+
+        // Safety: never accept a webhook and do nothing
+        if (!STAGES.estimate) {
+            return res.status(500).send("ENABLE_THARSTERN_ESTIMATE is false; refusing to process webhook");
+        }
+
         const payload = req.body;
 
         console.log(`   🔗 Gelato EstimateNumber: ${payload.estimateNumber ?? "N/A"}`);
@@ -126,9 +214,9 @@ app.post('/gelato-webhook', async (req, res) => {
         const gelatoSku = product.productSku;
 
         const jobTitle = payload.jobName || `Gelato ${payload.estimateNumber || 'Order'} - ${gelatoSku}`;
-        const customerCode = (payload.customer && payload.customer.accountIdentifier) 
-                             ? payload.customer.accountIdentifier 
-                             : "ORB001";
+        const customerCode = (payload.customer && payload.customer.accountIdentifier)
+            ? payload.customer.accountIdentifier
+            : "ORB001";
         const artworkInfo = payload.metadata?.find(m => m.key === 'artwork-information')?.value || "";
 
         console.log(`   📝 Job Title: "${jobTitle}"`);
@@ -141,8 +229,10 @@ app.post('/gelato-webhook', async (req, res) => {
         // 3. Sizing Logic
         const gelatoSize = getAttribute(product.attributes, 'finishedSize');
         let tharsternSize;
+
         if (gelatoSize && gelatoSize !== "Custom Size") {
-            tharsternSize = { "Code": gelatoSize };
+            const mappedSize = sizeMap[gelatoSize] || gelatoSize;
+            tharsternSize = { "Code": mappedSize };
         } else {
             tharsternSize = {
                 "Width": parseFloat(getAttribute(product.attributes, 'finishedWidth')),
@@ -150,17 +240,17 @@ app.post('/gelato-webhook', async (req, res) => {
             };
         }
 
-// 4. Parts Transformation
+        // 4. Parts Transformation
         const tharsternParts = product.parts.map(part => {
-            const partSku = part.productSku; 
+            const partSku = part.productSku;
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
             const tharsternPartID = partEntry ? mapping.Parts[partEntry] : null;
-            
+
             if (!tharsternPartID) return null;
 
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
-            const isSheetWork = part.productionSteps.some(step => 
+            const isSheetWork = part.productionSteps.some(step =>
                 step.machineName && step.machineName.toLowerCase().includes('sheetwork')
             );
 
@@ -175,7 +265,21 @@ app.post('/gelato-webhook', async (req, res) => {
             const gelatoMachineName = printStep?.machineName;
             const tharsternPressName = pressMap[gelatoMachineName] || null;
 
-            const [front, back] = (getAttribute(part.attributes, 'color') || "4/4").split('/').map(Number);
+            const colourRaw = getAttribute(part.attributes, 'color') || "4/4";
+            const [front, back] = colourRaw.split('/').map(Number);
+
+            // 🚫 Intentionally fail for "no printing" jobs (0/0) for now
+            if (front === 0 && back === 0) {
+                console.error("⚠️ No-print (0/0) received from Gelato. This is intentionally blocked for now.");
+                console.error(`   Gelato SKU: ${gelatoSku}`);
+                console.error(`   Part SKU: ${partSku}`);
+                console.error(`   Colour: ${colourRaw}`);
+                console.error(`   PaperCode: ${paperCode}`);
+                console.error(`   Pages: ${finalPageCount}`);
+                console.error("   Reason: Tharstern estimation rejects 0/0 with 'no suitable ink profiles', and no-print mode is not implemented yet.");
+
+                throw new Error(`NO_PRINTING_NOT_SUPPORTED: Estimate ${estimate.estimateNumber} color ${colourRaw} for SKU ${gelatoSku} (part ${partSku}).`);
+            }
 
             const partObj = {
                 "ProductTypePartID": parseInt(tharsternPartID),
@@ -183,7 +287,7 @@ app.post('/gelato-webhook', async (req, res) => {
                 "Pages": finalPageCount,
                 "FrontProcess": isNaN(front) ? 4 : front,
                 "BackProcess": isNaN(back) ? 4 : back,
-                "Bleed": hasBleed, 
+                "Bleed": hasBleed,
                 "BleedTop": bleedValue,
                 "BleedBottom": bleedValue,
                 "BleedLeft": bleedValue,
@@ -195,33 +299,37 @@ app.post('/gelato-webhook', async (req, res) => {
             return partObj;
         }).filter(p => p !== null);
 
-        // --- NEW: NOTEPAD BACKING BOARD LOGIC ---
-        // If it's a notepad and Backing Board is "Yes", inject Part 93 (Standard Backing Board)
+        // --- NOTEPAD BACKING BOARD LOGIC ---
         const isNotepad = gelatoSku === 'notepads';
-        const needsBackingBoard = getAttribute(product.attributes, 'backingBoardIncluded') === 'Yes';
 
-        if (isNotepad && needsBackingBoard) {
-            console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
-            tharsternParts.push({
-                "ProductTypePartID": 93, // Part ID for Backing Board in Product Type 59
-                "PaperCode": "GREYBOARD_CODE", // <--- UPDATE THIS to your actual Greyboard code
-                "Pages": 2, // 1 leaf = 2 faces
-                "FrontProcess": 0,
-                "BackProcess": 0
-            });
+        // backingBoardIncluded is on part.attributes in Gelato payloads (not product.attributes)
+        const anyPartNeedsBackingBoard = product.parts?.some(p =>
+        String(getAttribute(p.attributes, 'backingBoardIncluded') || '').trim().toLowerCase() === 'yes'
+        );
+
+        if (isNotepad && anyPartNeedsBackingBoard) {
+        console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
+
+        tharsternParts.push({
+            "ProductTypePartID": 93,
+            "PaperCode": "BACKINGBOARD",   // confirm this exists in Papers.json / MIS
+            "Pages": 2,
+            "FrontProcess": 0,
+            "BackProcess": 0,
+            "IsNoPrinting": true
+        });
         }
-
         // 5. Build Final Tharstern Payload
         const tharsternPayload = {
             "ProductTypeID": mapping.ProductTypeID,
             "Title": jobTitle,
-            "Customer": { "Code": customerCode }, 
+            "Customer": { "Code": customerCode },
             "Quantity": parseInt(estimate.quantity),
             "TotalPrice": parseFloat(estimate.pricing.totalPrice),
-            "IsLocked": false, 
-            "FinishedSize": tharsternSize, 
+            "IsLocked": false,
+            "FinishedSize": tharsternSize,
             "RequiredDateTime": new Date(Date.now() + 86400000).toISOString(),
-            "Ref5": artworkInfo, 
+            "Ref5": artworkInfo,
             "Parts": tharsternParts
         };
 
@@ -236,20 +344,178 @@ app.post('/gelato-webhook', async (req, res) => {
                 { headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } }
             );
         } catch (err) {
-            // Only dump payloads on failure so you can diagnose with `docker logs --tail 100`
             console.error("   🧾 DEBUG (inbound Gelato payload):\n" + safeJsonForLogs(payload));
             console.error("   🧾 DEBUG (outbound Tharstern payload):\n" + safeJsonForLogs(tharsternPayload));
-            throw err; // preserve existing error handling below
+            throw err;
         }
 
         const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
         const estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
 
-        console.log("✅ Success! Estimate ID:", estimateId ?? "Created", "| EstimateRef:", estimateRef ?? "N/A");
-        res.status(200).json({ estimateId, estimateRef });
-        
+        if (!estimateId) {
+            throw new Error("Estimate created but EstimateID missing from response");
+        }
 
-        
+        console.log("✅ Estimate created. Estimate ID:", estimateId, "| EstimateRef:", estimateRef ?? "N/A");
+
+        // Defaults if stages are skipped
+        let jobId = null;
+        let jobNo = null;
+        let horizonResult = { enabled: false, status: "skipped" };
+
+        // -------------------------
+        // STAGE 2: Create Job + Update Job Fields
+        // -------------------------
+        if (!STAGES.job) {
+            console.log("⏭️  Stage skip: Tharstern job creation disabled (ENABLE_THARSTERN_JOB != true).");
+            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        }
+
+        console.log("🛠️  Creating Job from Estimate...");
+
+        let jobResponse;
+        try {
+            jobResponse = await createJobFromEstimate(authHeader, estimateId);
+        } catch (err) {
+            console.error("   🧾 DEBUG (create job request):\n" + safeJsonForLogs({ EstimateID: estimateId }));
+
+            if (err.response) {
+                console.error("   API Detail:", safeJsonForLogs(err.response.data));
+            } else {
+                console.error("   Error Message:", err.message);
+            }
+            throw err;
+        }
+
+        const job = jobResponse.data?.Details?.Job ?? null;
+        jobId = job?.ID ?? null;
+        jobNo = job?.JobNo ?? null;
+
+        console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
+
+        if (!jobId) {
+            throw new Error("Job created but JobID missing from response");
+        }
+
+        console.log("🧩 Updating Tharstern job fields (Ref4 Priority, optional Ref1 Sales Rep)...");
+
+        const priorityValue = "Standard";
+        const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
+
+        try {
+            await updateJobFields(authHeader, jobId, {
+                Ref4: priorityValue,
+                Ref1: salesRepRef1
+            });
+
+            console.log(`✅ Job updated. Ref4="${priorityValue}"` + (salesRepRef1 ? `, Ref1="${salesRepRef1}"` : ", Ref1 skipped"));
+        } catch (err) {
+            console.error("❌ Job update failed:", err.message);
+
+            console.error("   🧾 DEBUG (job update request):\n" + safeJsonForLogs({
+                JobID: jobId,
+                Ref4: priorityValue,
+                Ref1: salesRepRef1
+            }));
+
+            if (err.response) {
+                console.error("   API Detail:", safeJsonForLogs(err.response.data));
+            }
+
+            throw err;
+        }
+
+        // -------------------------
+        // STAGE 3: Horizon + SORD writeback
+        // -------------------------
+        if (!STAGES.horizon) {
+            console.log("⏭️  Stage skip: Horizon disabled (ENABLE_HORIZON != true).");
+            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        }
+
+        // Safety: Horizon requires a job
+        if (!STAGES.job) {
+            throw new Error("ENABLE_HORIZON is true but ENABLE_THARSTERN_JOB is false. Horizon stage requires a Tharstern job.");
+        }
+
+        try {
+            const buyersOrderNumber = jobId
+                ? `Tharstern JobID: ${jobId}`
+                : `Tharstern JobID: UNKNOWN`;
+
+            const lineDescription = "Gelato placeholder line";
+
+            console.log(`📦 Horizon: Posting OPXML order (BuyersOrderNumber: ${buyersOrderNumber})...`);
+
+            const deliveryInformation = [
+                "Created by Gelato middleware",
+                "",
+                `Tharstern EstimateRef: ${estimateRef ?? "UNKNOWN"}`,
+                `Tharstern JobNo: ${jobNo ?? "UNKNOWN"}`,
+                `Gelato EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}`,
+                "",
+                `Product: ${jobTitle ?? "UNKNOWN"}`
+            ].join("\n");
+
+            horizonResult = await createHorizonOrderFromGelato({
+                traderCode: customerCode,
+                buyersOrderNumber,
+                lineDescription,
+                deliveryInformation
+            });
+
+            // createHorizonOrderFromGelato also has its own ENABLE_HORIZON check,
+            // but we gate it above anyway. Still, handle the return shape safely:
+            if (!horizonResult.enabled) {
+                console.log("ℹ️  Horizon disabled inside module (ENABLE_HORIZON != true). Skipping.");
+                return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+            }
+
+            if (horizonResult.status !== "created") {
+                throw new Error("Horizon enabled but order was not created");
+            }
+
+            const sordRefRaw = horizonResult.sordRef || null;
+            if (!sordRefRaw) {
+                throw new Error("Horizon order created but no sordRef returned; cannot write back to Tharstern CustomerRef1");
+            }
+
+            const sordRef = String(sordRefRaw).slice(0, 32);
+
+            console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
+
+            try {
+                await updateJobFields(authHeader, jobId, {
+                    CustomerRef1: sordRef
+                });
+
+                console.log("✅ Tharstern job updated: CustomerRef1 set to SORD reference");
+            } catch (err) {
+                console.error("❌ Failed to write SORD ref back to Tharstern (CustomerRef1):", err.message);
+
+                console.error(
+                    "   🧾 DEBUG (Tharstern job update request):\n" +
+                    safeJsonForLogs({
+                        JobID: jobId,
+                        CustomerRef1: sordRef
+                    })
+                );
+
+                if (err.response) {
+                    console.error("   API Detail:", safeJsonForLogs(err.response.data));
+                }
+
+                throw err;
+            }
+
+            console.log(`✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`);
+        } catch (err) {
+            console.error("❌ Horizon OPXML error:", err.message);
+            throw err;
+        }
+
+        // Full success (all enabled stages completed)
+        return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
 
     } catch (error) {
         console.error("❌ Error:", error.message);

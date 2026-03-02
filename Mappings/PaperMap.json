@@ -494,5 +494,17 @@
     "UPM Digi Finesse Premium Silk    SRA3    400G/SM": {
         "tharsternCode": "UDFS32400",
         "supplier": "PRE001"
+    },
+    "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    1370mm Wide Roll": {
+        "tharsternCode": "79878",
+        "supplier": "Antalis"
+    },
+    "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    1520mm Wide Roll": {
+        "tharsternCode": "79879",
+        "supplier": "Antalis"
+    },
+    "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll": {
+        "tharsternCode": "79874",
+        "supplier": "Antalis"
     }
 }

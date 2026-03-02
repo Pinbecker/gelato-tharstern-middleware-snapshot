@@ -26,6 +26,12 @@ async function triggerTest() {
         console.log("✅ Success!");
         console.table(response.data);
 
+        if (!response.data.jobId || !response.data.jobNo) {
+            console.warn("⚠️  Estimate created but job was not returned.");
+        } else {
+            console.log("📦 Job successfully created from estimate.");
+        }
+
     } catch (err) {
         console.error("❌ Request Failed.");
         if (err.response) {
