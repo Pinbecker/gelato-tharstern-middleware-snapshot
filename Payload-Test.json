@@ -1,41 +1,37 @@
 {
   "schemaVersion": "v1",
-  "jobId": "ff55bc73-b51f-4473-b83a-bb98a4b56725",
-  "attemptId": "9ae1b297-0f24-4f23-8dd5-1b3c8e6b42b4",
-  "quoteId": "520f2625-32b8-427c-ad35-61d14b78b061",
-  "jobName": "BD18210 - EST65284",
-  "estimateNumber": 496,
+  "jobId": "75fe6152-7a3e-4c00-a49d-7f318f55430d",
+  "attemptId": "653bedc7-d7fd-4988-8a7b-3373be06d4c5",
+  "quoteId": "2ae8ae7b-2025-4d24-b0b5-d1d405194869",
+  "jobName": "TESTING:  Pullup Rollerbanner  (800mm, ECONOMY)",
+  "estimateNumber": 405,
   "estimate": [
     {
-      "estimateId": "972d0e9e-34c9-4709-9610-7d583639448c",
+      "estimateId": "6354d803-d60a-4edd-baba-eacb2cb8d1c9",
       "status": "draft",
-      "quantity": 1000,
+      "quantity": 1,
       "pricing": {
-        "price": 112.75,
-        "totalPrice": 112.75,
+        "price": 69.07,
+        "totalPrice": 69.07,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "flat-products",
+          "productSku": "pull-up-banner",
           "attributes": [
             {
               "key": "finishedSize",
-              "value": "A5"
-            },
-            {
-              "key": "finishedSizeOrientation",
-              "value": "Landscape"
+              "value": "800 x 2250"
             },
             {
               "key": "finishedWidth",
-              "value": 148
+              "value": 800
             },
             {
               "key": "finishedHeight",
-              "value": 210
+              "value": 2250
             },
             {
               "key": "gutterGrindOff",
@@ -67,11 +63,7 @@
             },
             {
               "key": "productName",
-              "value": "Flat products"
-            },
-            {
-              "key": "totalWeight",
-              "value": 9.32
+              "value": "Pull Up Banner"
             },
             {
               "key": "spineWidth",
@@ -79,12 +71,12 @@
             },
             {
               "key": "model",
-              "value": "paper_calc"
+              "value": "large_format_calc"
             },
             {
               "key": "tags",
               "value": [
-                "digital"
+                "digital large"
               ]
             },
             {
@@ -97,12 +89,28 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "color",
-                  "value": "4/4"
+                  "key": "whiteInkOnly",
+                  "value": false
                 },
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
+                  "key": "tileOverlapEnabled",
+                  "value": false
+                },
+                {
+                  "key": "tileGap",
+                  "value": 0
+                },
+                {
+                  "key": "printedSides",
+                  "value": "Single Sided"
+                },
+                {
+                  "key": "material",
+                  "value": "Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
+                },
+                {
+                  "key": "thickness",
+                  "value": "300 mm"
                 },
                 {
                   "key": "bleed",
@@ -110,86 +118,96 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 251
+                  "value": 1.08
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 5
+                      "value": 0
                     }
                   ]
                 },
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-300-450x320"
-                    },
-                    {
-                      "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "antalis-coala-stay-flat-roller-banner-300micron-914mm-wide-roll-410-914x50000"
                     },
                     {
                       "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    SRA3    300G/SM"
+                      "value": "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 450
+                      "value": 914
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 320
+                      "value": 50000
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 300
+                      "value": 410
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.306
+                      "value": 300
                     },
                     {
                       "key": "price",
-                      "value": 58.150455120000004
+                      "value": 6.903522432000001
                     }
                   ]
                 },
                 {
-                  "machineName": "Guillotine 1",
-                  "machineType": "cut",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 6.6
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.19185074626865672
+                      "value": 0.3201754385964912
                     },
                     {
                       "key": "price",
-                      "value": 26.723169253731342
+                      "value": 10.74859649122807
                     }
-                  ],
-                  "tags": [
-                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "large_flormat_impose_file",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 10
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "rollup_banner_trimming",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 1.1099999999999999
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineType": "pull_up_banner_mechanism",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 12.68
+                    }
                   ]
                 }
               ]
@@ -200,58 +218,18 @@
     }
   ],
   "customer": {
-    "id": "dbcf4b36-f13d-43e5-afda-38c2993e58d1",
-    "name": "Bristol City Council",
-    "customerReferenceId": "bristolcc",
-    "currency": "GBP",
-    "accountIdentifier": "BRISTOLCC",
-    "defaultVatRate": 20,
-    "paymentTerms": 30
+    "name": "Chris Smith",
+    "email": "csmith@tbsg.co.uk"
   },
   "createdBy": {
-    "name": "Andy Gaulton",
-    "email": "agaulton@tbsg.co.uk"
+    "name": "Chris Smith",
+    "email": "csmith@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
     "email": "dcoakes@tbsg.co.uk"
   },
-  "delivery": {
-    "shipments": [
-      {
-        "destination": "Domestic",
-        "deliveryTime": "Standard",
-        "deliveryMethod": "Next day working day",
-        "products": [
-          {
-            "productSku": "shipment-packages",
-            "attributes": [
-              {
-                "key": "itemsPerPackage",
-                "value": 518
-              },
-              {
-                "key": "delivery-quantity",
-                "value": 2
-              },
-              {
-                "key": "packagingType",
-                "value": "12x9x3"
-              },
-              {
-                "key": "delivery-packageQuantity",
-                "value": 2
-              },
-              {
-                "key": "delivery-package",
-                "value": "12x9x3"
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
+  "delivery": {},
   "metadata": [
     {
       "key": "currency",
@@ -263,7 +241,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "hgfdhf"
+      "value": "gresg"
     },
     {
       "key": "internal-instructions",
@@ -274,5 +252,5 @@
       "value": ""
     }
   ],
-  "created": "2026-03-02T08:44:42.863239Z"
+  "created": "2026-02-23T02:03:30.096675Z"
 }
