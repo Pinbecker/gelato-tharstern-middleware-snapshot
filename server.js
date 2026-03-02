@@ -301,19 +301,24 @@ app.post('/gelato-webhook', async (req, res) => {
 
         // --- NOTEPAD BACKING BOARD LOGIC ---
         const isNotepad = gelatoSku === 'notepads';
-        const needsBackingBoard = getAttribute(product.attributes, 'backingBoardIncluded') === 'Yes';
 
-        if (isNotepad && needsBackingBoard) {
-            console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
-            tharsternParts.push({
-                "ProductTypePartID": 93,
-                "PaperCode": "BACKINGBOARD", // <--- UPDATE THIS to your actual Greyboard code
-                "Pages": 2,
-                "FrontProcess": 0,
-                "BackProcess": 0
-            });
+        // backingBoardIncluded is on part.attributes in Gelato payloads (not product.attributes)
+        const anyPartNeedsBackingBoard = product.parts?.some(p =>
+        String(getAttribute(p.attributes, 'backingBoardIncluded') || '').trim().toLowerCase() === 'yes'
+        );
+
+        if (isNotepad && anyPartNeedsBackingBoard) {
+        console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
+
+        tharsternParts.push({
+            "ProductTypePartID": 93,
+            "PaperCode": "BACKINGBOARD",   // confirm this exists in Papers.json / MIS
+            "Pages": 2,
+            "FrontProcess": 0,
+            "BackProcess": 0,
+            "IsNoPrinting": true
+        });
         }
-
         // 5. Build Final Tharstern Payload
         const tharsternPayload = {
             "ProductTypeID": mapping.ProductTypeID,
