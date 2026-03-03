@@ -189,6 +189,23 @@ function getMetadata(metadataArray, key) {
     const item = metadataArray?.find(m => m.key === key);
     return item ? item.value : null;
 }
+
+function findMachineNameForType(productionSteps, machineType) {
+    const step = productionSteps?.find(s => s.machineType === machineType);
+    return step?.machineName || null;
+}
+
+// Prefer print step, then prepress, and fall back to product-level steps
+function getGelatoPressMachineName(part, product) {
+    return (
+        findMachineNameForType(part?.productionSteps, 'print') ||
+        findMachineNameForType(part?.productionSteps, 'prepress') ||
+        findMachineNameForType(product?.productionSteps, 'print') ||
+        findMachineNameForType(product?.productionSteps, 'prepress') ||
+        null
+    );
+}
+
 /**
  * Main Webhook Handler
  */
@@ -250,6 +267,7 @@ app.post('/gelato-webhook', async (req, res) => {
 
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
+
             const isSheetWork = part.productionSteps.some(step =>
                 step.machineName && step.machineName.toLowerCase().includes('sheetwork')
             );
@@ -261,8 +279,8 @@ app.post('/gelato-webhook', async (req, res) => {
             const substrateStep = part.productionSteps.find(s => s.machineType === 'substrate');
             const paperCode = findPaperCode(getAttribute(substrateStep?.attributes, 'substrateName'));
 
-            const printStep = part.productionSteps.find(s => s.machineType === 'print');
-            const gelatoMachineName = printStep?.machineName;
+            // ✅ UPDATED PRESS RESOLUTION (print -> prepress -> product-level)
+            const gelatoMachineName = getGelatoPressMachineName(part, product);
             const tharsternPressName = pressMap[gelatoMachineName] || null;
 
             const colourRaw = getAttribute(part.attributes, 'color') || "4/4";
@@ -304,20 +322,63 @@ app.post('/gelato-webhook', async (req, res) => {
 
         // backingBoardIncluded is on part.attributes in Gelato payloads (not product.attributes)
         const anyPartNeedsBackingBoard = product.parts?.some(p =>
-        String(getAttribute(p.attributes, 'backingBoardIncluded') || '').trim().toLowerCase() === 'yes'
+            String(getAttribute(p.attributes, 'backingBoardIncluded') || '').trim().toLowerCase() === 'yes'
         );
 
         if (isNotepad && anyPartNeedsBackingBoard) {
-        console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
+            console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
 
-        tharsternParts.push({
-            "ProductTypePartID": 93,
-            "PaperCode": "BACKINGBOARD",   // confirm this exists in Papers.json / MIS
-            "Pages": 2,
-            "FrontProcess": 0,
-            "BackProcess": 0,
-            "IsNoPrinting": true
-        });
+            tharsternParts.push({
+                "ProductTypePartID": 93,
+                "PaperCode": "BACKINGBOARD",   // confirm this exists in Papers.json / MIS
+                "Pages": 2,
+                "FrontProcess": 0,
+                "BackProcess": 0,
+                "IsNoPrinting": true
+            });
+        }
+
+        // --- ENFORCE THARSTERN RULE ---
+        // Tharstern rejects if one part has SpecificPress and another part does not.
+        // So: if ANY part has SpecificPress, require it on ALL printable parts.
+        const anyHasSpecificPress = tharsternParts.some(p => !!p.SpecificPress);
+
+        if (anyHasSpecificPress) {
+            // Strict mode (recommended for your error-hunting):
+            // If any printable part is missing SpecificPress, fail early with a clear message.
+            const missingIndex = tharsternParts.findIndex(p =>
+                !p.SpecificPress && !(p.IsNoPrinting === true)
+            );
+
+            if (missingIndex >= 0) {
+                const missingPart = tharsternParts[missingIndex];
+
+                // Extra diagnostics for the log to help you fix PressMap.json quickly
+                const missingPartId = missingPart?.ProductTypePartID;
+                const productLevelMachineName = getGelatoPressMachineName(null, product);
+
+                throw new Error(
+                    `PRESS_MAPPING_MISSING: Tharstern requires SpecificPress on all parts when any part has it. ` +
+                    `Missing on Parts[${missingIndex}] ProductTypePartID=${missingPartId}. ` +
+                    `Product-level machineName="${productLevelMachineName || "UNKNOWN"}". ` +
+                    `Check PressMap.json for Gelato machineName aliases (including typos like "Xeorx").`
+                );
+            }
+
+            // If you ever want "force fill" instead of failing, replace the strict block above with this:
+            // const fallbackPress =
+            //     pressMap[getGelatoPressMachineName(null, product)] ||
+            //     tharsternParts.find(p => !!p.SpecificPress)?.SpecificPress;
+            //
+            // if (!fallbackPress) {
+            //     throw new Error(`PRESS_MAPPING_MISSING: Cannot determine fallback press while enforcing SpecificPress rule.`);
+            // }
+            //
+            // for (const p of tharsternParts) {
+            //     if (!p.SpecificPress && !(p.IsNoPrinting === true)) {
+            //         p.SpecificPress = fallbackPress;
+            //     }
+            // }
         }
         // 5. Build Final Tharstern Payload
         const tharsternPayload = {

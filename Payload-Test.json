@@ -249,7 +249,7 @@
               ],
               "productionSteps": [
                 {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
+                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
                   "machineType": "prepress",
                   "attributes": [
                     {
@@ -259,7 +259,7 @@
                   ]
                 },
                 {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
+                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
                   "machineType": "substrate",
                   "attributes": [
                     {
@@ -323,7 +323,7 @@
                   ]
                 },
                 {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
+                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
                   "machineType": "print",
                   "attributes": [
                     {
