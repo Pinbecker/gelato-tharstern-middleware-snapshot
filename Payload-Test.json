@@ -1,41 +1,45 @@
 {
   "schemaVersion": "v1",
-  "jobId": "75fe6152-7a3e-4c00-a49d-7f318f55430d",
-  "attemptId": "653bedc7-d7fd-4988-8a7b-3373be06d4c5",
-  "quoteId": "2ae8ae7b-2025-4d24-b0b5-d1d405194869",
-  "jobName": "TESTING:  Pullup Rollerbanner  (800mm, ECONOMY)",
-  "estimateNumber": 405,
+  "jobId": "53fa6dc5-7135-43b7-bfc6-719411c9c7bb",
+  "attemptId": "fd654205-92bf-4ba8-8e83-7eb3a323fe5e",
+  "quoteId": "9f59de02-b5fb-4522-a13b-ad9ec0c7ef93",
+  "jobName": "Wire-O Bound Book-estimation",
+  "estimateNumber": 522,
   "estimate": [
     {
-      "estimateId": "6354d803-d60a-4edd-baba-eacb2cb8d1c9",
-      "status": "draft",
-      "quantity": 1,
+      "estimateId": "e99745a1-b219-45cd-ac7c-d95292b8c142",
+      "status": "temporary",
+      "quantity": 50,
       "pricing": {
-        "price": 69.07,
-        "totalPrice": 69.07,
+        "price": 445.01,
+        "totalPrice": 445.01,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "pull-up-banner",
+          "productSku": "wire-o-bound-book",
           "attributes": [
             {
+              "key": "finishedSizeOrientation",
+              "value": "Portrait"
+            },
+            {
               "key": "finishedSize",
-              "value": "800 x 2250"
+              "value": "A4"
             },
             {
               "key": "finishedWidth",
-              "value": 800
+              "value": 210
             },
             {
               "key": "finishedHeight",
-              "value": 2250
+              "value": 297
             },
             {
               "key": "gutterGrindOff",
-              "value": 0
+              "value": 3
             },
             {
               "key": "extraGrip",
@@ -63,20 +67,24 @@
             },
             {
               "key": "productName",
-              "value": "Pull Up Banner"
+              "value": "Wire-O Bound Book"
+            },
+            {
+              "key": "totalWeight",
+              "value": 18.09
             },
             {
               "key": "spineWidth",
-              "value": 0
+              "value": 4.680000000000001
             },
             {
               "key": "model",
-              "value": "large_format_calc"
+              "value": "paper_calc"
             },
             {
               "key": "tags",
               "value": [
-                "digital large"
+                "digital"
               ]
             },
             {
@@ -89,28 +97,16 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "whiteInkOnly",
-                  "value": false
+                  "key": "laminationCoverage",
+                  "value": "N/A"
                 },
                 {
-                  "key": "tileOverlapEnabled",
-                  "value": false
+                  "key": "color",
+                  "value": "4/4"
                 },
                 {
-                  "key": "tileGap",
-                  "value": 0
-                },
-                {
-                  "key": "printedSides",
-                  "value": "Single Sided"
-                },
-                {
-                  "key": "material",
-                  "value": "Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
-                },
-                {
-                  "key": "thickness",
-                  "value": "300 mm"
+                  "key": "pageCount",
+                  "value": "80"
                 },
                 {
                   "key": "bleed",
@@ -118,12 +114,142 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 1.08
+                  "value": 1840
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineName": "Xerox Iridesse",
+                  "machineType": "prepress",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 5
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Xerox Iridesse",
+                  "machineType": "substrate",
+                  "attributes": [
+                    {
+                      "key": "substrateSKU",
+                      "value": "silk-130-450x320"
+                    },
+                    {
+                      "key": "substrateCoat",
+                      "value": "Silk"
+                    },
+                    {
+                      "key": "substrateName",
+                      "value": "UPM Digi Finesse Premium Silk    SRA3    130G/SM"
+                    },
+                    {
+                      "key": "substrateWidth",
+                      "value": 450
+                    },
+                    {
+                      "key": "substrateHeight",
+                      "value": 320
+                    },
+                    {
+                      "key": "substrateWeight",
+                      "value": 130
+                    },
+                    {
+                      "key": "substrateThickness",
+                      "value": 0.117
+                    },
+                    {
+                      "key": "price",
+                      "value": 48.2264
+                    }
+                  ]
+                },
+                {
+                  "machineName": "Guillotine 1",
+                  "machineType": "cut",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 7
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Horizon AFC-566AKT (Short Run Only)",
+                  "machineType": "fold",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 0
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Xerox Iridesse",
+                  "machineType": "print",
+                  "attributes": [
+                    {
+                      "key": "pressHours",
+                      "value": 1.1405074626865672
+                    },
+                    {
+                      "key": "price",
+                      "value": 178.35029253731344
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                }
+              ]
+            },
+            {
+              "productSku": "cover",
+              "attributes": [
+                {
+                  "key": "bindingEdge",
+                  "value": "Long Edge"
+                },
+                {
+                  "key": "pageCount",
+                  "value": "4"
+                },
+                {
+                  "key": "spotFinish",
+                  "value": "None"
+                },
+                {
+                  "key": "lamination",
+                  "value": "None"
+                },
+                {
+                  "key": "laminationCoverage",
+                  "value": "N/A"
+                },
+                {
+                  "key": "color",
+                  "value": "4/4"
+                },
+                {
+                  "key": "bleed",
+                  "value": 3
+                },
+                {
+                  "key": "sheetCount",
+                  "value": 41
+                }
+              ],
+              "productionSteps": [
+                {
+                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
                   "machineType": "prepress",
                   "attributes": [
                     {
@@ -133,81 +259,84 @@
                   ]
                 },
                 {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "antalis-coala-stay-flat-roller-banner-300micron-914mm-wide-roll-410-914x50000"
+                      "value": "silk-300-660x330"
+                    },
+                    {
+                      "key": "substrateCoat",
+                      "value": "Silk"
                     },
                     {
                       "key": "substrateName",
-                      "value": "ANTALIS    Coala Stay Flat Roller Banner (300Micron)    914mm Wide Roll"
+                      "value": "UPM Digi Finesse Premium Silk    330mm x 660mm    300G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 914
+                      "value": 660
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 50000
+                      "value": 330
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 410
-                    },
-                    {
-                      "key": "substrateThickness",
                       "value": 300
                     },
                     {
+                      "key": "substrateThickness",
+                      "value": 0.306
+                    },
+                    {
                       "key": "price",
-                      "value": 6.903522432000001
+                      "value": 3.83104
                     }
                   ]
                 },
                 {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
+                  "machineName": "Guillotine 1",
+                  "machineType": "cut",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 6.2
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Cylinder",
+                  "machineType": "crease",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 0
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.3201754385964912
+                      "value": 0.11965217391304347
                     },
                     {
                       "key": "price",
-                      "value": 10.74859649122807
+                      "value": 10.145751739130436
                     }
-                  ]
-                },
-                {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
-                  "machineType": "large_flormat_impose_file",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 10
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
-                  "machineType": "rollup_banner_trimming",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 1.1099999999999999
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Roland TrueVIS VG3-640 (TR2 Inks)",
-                  "machineType": "pull_up_banner_mechanism",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 12.68
-                    }
+                  ],
+                  "tags": [
+                    "digital"
                   ]
                 }
               ]
@@ -218,18 +347,53 @@
     }
   ],
   "customer": {
-    "name": "Chris Smith",
-    "email": "csmith@tbsg.co.uk"
+    "name": "Daniel Coakes",
+    "email": "dcoakes@tbsg.co.uk"
   },
   "createdBy": {
-    "name": "Chris Smith",
-    "email": "csmith@tbsg.co.uk"
+    "name": "Daniel Coakes",
+    "email": "dcoakes@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
     "email": "dcoakes@tbsg.co.uk"
   },
-  "delivery": {},
+  "delivery": {
+    "shipments": [
+      {
+        "destination": "Domestic",
+        "deliveryTime": "Standard",
+        "deliveryMethod": "Next day working day",
+        "products": [
+          {
+            "productSku": "shipment-packages",
+            "attributes": [
+              {
+                "key": "packagingType",
+                "value": "12x9x6"
+              },
+              {
+                "key": "delivery-packageQuantity",
+                "value": 3
+              },
+              {
+                "key": "delivery-package",
+                "value": "12x9x6"
+              },
+              {
+                "key": "itemsPerPackage",
+                "value": 24
+              },
+              {
+                "key": "delivery-quantity",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
   "metadata": [
     {
       "key": "currency",
@@ -241,7 +405,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "gresg"
+      "value": "gfdshfd"
     },
     {
       "key": "internal-instructions",
@@ -252,5 +416,5 @@
       "value": ""
     }
   ],
-  "created": "2026-02-23T02:03:30.096675Z"
+  "created": "2026-03-03T14:18:27.972393Z"
 }
