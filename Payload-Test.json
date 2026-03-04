@@ -1,18 +1,18 @@
 {
   "schemaVersion": "v1",
-  "jobId": "96b32578-da09-456e-99cd-98fee4afebd0",
-  "attemptId": "1ceef4fc-1b78-444f-9dce-72c8e0748606",
-  "quoteId": "cd4fa5cf-cf7b-44ed-9c91-0c31dd13e8d1",
-  "jobName": "Flat products-estimation",
-  "estimateNumber": 533,
+  "jobId": "53e023f7-ac7e-4e14-9146-7beaebed8471",
+  "attemptId": "208133ac-ab47-4450-9505-be67693e0f57",
+  "quoteId": "ca0acbc3-7a13-4660-bb8f-8dfbec1be039",
+  "jobName": "business cards",
+  "estimateNumber": 531,
   "estimate": [
     {
-      "estimateId": "e7544ac6-e1a1-4757-a91f-06c907b2122c",
-      "status": "temporary",
-      "quantity": 150000,
+      "estimateId": "19ded228-6cb4-41c8-9b8b-a6ff9728e3c7",
+      "status": "draft",
+      "quantity": 1000,
       "pricing": {
-        "price": 923.23,
-        "totalPrice": 923.23,
+        "price": 47.51,
+        "totalPrice": 47.51,
         "rebates": 0,
         "rebateValue": 0
       },
@@ -23,7 +23,7 @@
           "attributes": [
             {
               "key": "finishedSize",
-              "value": "A7"
+              "value": "Business Card (Europe)"
             },
             {
               "key": "finishedSizeOrientation",
@@ -31,11 +31,11 @@
             },
             {
               "key": "finishedWidth",
-              "value": 74
+              "value": 85
             },
             {
               "key": "finishedHeight",
-              "value": 105
+              "value": 55
             },
             {
               "key": "gutterGrindOff",
@@ -71,7 +71,7 @@
             },
             {
               "key": "totalWeight",
-              "value": 151.52
+              "value": 1.64
             },
             {
               "key": "spineWidth",
@@ -84,12 +84,12 @@
             {
               "key": "tags",
               "value": [
-                "litho"
+                "digital"
               ]
             },
             {
               "key": "isDigital",
-              "value": false
+              "value": true
             }
           ],
           "parts": [
@@ -97,12 +97,12 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
-                },
-                {
                   "key": "color",
                   "value": "4/4"
+                },
+                {
+                  "key": "laminationCoverage",
+                  "value": "N/A"
                 },
                 {
                   "key": "bleed",
@@ -110,55 +110,55 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 4364
+                  "value": 49
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 25.78741784037559
+                      "value": 5
                     }
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-130-720x520"
+                      "value": "uncoated-350-450x320"
                     },
                     {
                       "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "Uncoated"
                     },
                     {
                       "key": "substrateName",
-                      "value": "Essential Silk    B2    130G/SM"
+                      "value": "Coral Digital    SRA3    350G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 720
+                      "value": 450
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 520
+                      "value": 320
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 130
+                      "value": 350
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.111
+                      "value": 0.407
                     },
                     {
                       "key": "price",
-                      "value": 299.50131999999996
+                      "value": 4.560919999999999
                     }
                   ]
                 },
@@ -168,28 +168,28 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 29
+                      "value": 9
                     }
                   ],
                   "tags": [
-                    "litho"
+                    "digital"
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 1.0935572759480383
+                      "value": 0.07125373134328358
                     },
                     {
                       "key": "price",
-                      "value": 189.65148858472537
+                      "value": 7.447726268656717
                     }
                   ],
                   "tags": [
-                    "litho"
+                    "digital"
                   ]
                 }
               ]
@@ -200,8 +200,13 @@
     }
   ],
   "customer": {
-    "name": "Daniel Coakes",
-    "email": "dcoakes@tbsg.co.uk"
+    "id": "6e3dc58f-9801-4eab-b875-bf9307988313",
+    "name": "Adams Harrison Solicitors",
+    "customerReferenceId": "adaharo",
+    "currency": "GBP",
+    "accountIdentifier": "ADAHARO",
+    "defaultVatRate": 20,
+    "paymentTerms": 30
   },
   "createdBy": {
     "name": "Daniel Coakes",
@@ -222,32 +227,24 @@
             "productSku": "shipment-packages",
             "attributes": [
               {
-                "key": "packagingType",
-                "value": "Square Box"
-              },
-              {
-                "key": "delivery-palletQuantity",
+                "key": "delivery-quantity",
                 "value": 1
               },
               {
-                "key": "itemsPerPackage",
-                "value": 92295
-              },
-              {
-                "key": "delivery-palletType",
-                "value": "Printers Pallet"
+                "key": "packagingType",
+                "value": "12x9x3"
               },
               {
                 "key": "delivery-packageQuantity",
-                "value": 2
+                "value": 1
               },
               {
                 "key": "delivery-package",
-                "value": "Square Box"
+                "value": "12x9x3"
               },
               {
-                "key": "delivery-quantity",
-                "value": 2
+                "key": "itemsPerPackage",
+                "value": 2951
               }
             ]
           }
@@ -266,16 +263,16 @@
     },
     {
       "key": "artwork-information",
-      "value": "fdsf"
+      "value": "Here is some\nartwork\ninstructions"
     },
     {
       "key": "internal-instructions",
-      "value": ""
+      "value": "Internal instructions\nsome more\nsome more\nsome more"
     },
     {
       "key": "notes-for-customer",
-      "value": ""
+      "value": "Note for customer\nand more\nand more\nand more"
     }
   ],
-  "created": "2026-03-03T16:18:16.448906Z"
+  "created": "2026-03-03T16:11:48.116292Z"
 }

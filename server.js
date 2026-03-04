@@ -127,6 +127,60 @@ function extractTharsternProblems(err) {
     return null;
 }
 
+function getGelatoMetadataValue(payload, key) {
+    const arr = payload?.metadata;
+    if (!Array.isArray(arr)) return "";
+    const found = arr.find(m => m?.key === key);
+    const val = found?.value;
+    if (val === null || val === undefined) return "";
+    if (typeof val === "string") return val.trim();
+    // If Gelato ever sends non-string here, stringify safely.
+    try { return String(val).trim(); } catch { return ""; }
+}
+
+function buildEstimateNoteText({ artworkInfo, internalInstructions, notesForCustomer }) {
+    const a = (artworkInfo || "").trim();
+    const i = (internalInstructions || "").trim();
+    const n = (notesForCustomer || "").trim();
+
+    // If all empty, return empty string so we can omit note entirely
+    if (!a && !i && !n) return "";
+
+    const artworkBlock = a ? a : "No artwork information";
+    const internalBlock = i ? i : "No internal instructions";
+    const customerBlock = n ? n : "No notes for customer";
+
+    // IMPORTANT: keep the structure even if content is missing
+    return [
+        "Artwork Information:",
+        artworkBlock,
+        "",
+        "Internal Instructions:",
+        internalBlock,
+        "",
+        "Notes for Customer:",
+        customerBlock
+    ].join("\n");
+}
+
+async function postEstimateNoteToTharstern({ authHeader, estimateId, noteText }) {
+    // ModuleType.Value for Estimate: you proved 1 works in your standalone script
+    const payload = {
+        ModuleType: { Value: 1 },
+        ModuleID: estimateId,
+        IsPriority: true,
+        Notes: noteText
+    };
+
+    const res = await axios.post(
+        `${THARSTERN_URL}/api/notes`,
+        payload,
+        { headers: { Authorization: authHeader, "Content-Type": "application/json" } }
+    );
+
+    return res.data;
+}
+
 /**
  * Authenticates with Tharstern
  */
@@ -276,7 +330,17 @@ app.post('/gelato-webhook', async (req, res) => {
         const customerCode = (payload.customer && payload.customer.accountIdentifier)
             ? payload.customer.accountIdentifier
             : "ORB001";
-        const artworkInfo = payload.metadata?.find(m => m.key === 'artwork-information')?.value || "";
+
+        // --- GELATO METADATA -> THARSTERN NOTE (single structured note) ---
+        const artworkInfo = getGelatoMetadataValue(payload, "artwork-information");
+        const internalInstructions = getGelatoMetadataValue(payload, "internal-instructions");
+        const notesForCustomer = getGelatoMetadataValue(payload, "notes-for-customer");
+
+        const estimateNoteText = buildEstimateNoteText({
+            artworkInfo,
+            internalInstructions,
+            notesForCustomer
+        });
 
         console.log(`   📝 Job Title: "${jobTitle}"`);
         console.log(`   👤 Customer:  "${customerCode}"`);
@@ -418,7 +482,7 @@ app.post('/gelato-webhook', async (req, res) => {
             "IsLocked": false,
             "FinishedSize": tharsternSize,
             "RequiredDateTime": new Date(Date.now() + 86400000).toISOString(),
-            "Ref5": artworkInfo,
+            // ✅ Removed Ref5 (artwork-info no longer stored in Ref fields)
             "Parts": tharsternParts
         };
 
@@ -449,6 +513,24 @@ app.post('/gelato-webhook', async (req, res) => {
         }
 
         console.log("✅ Estimate created. Estimate ID:", estimateId, "| EstimateRef:", estimateRef ?? "N/A");
+
+        // -------------------------
+        // STAGE 1b: Add Note to Estimate (from Gelato metadata)
+        // -------------------------
+        if (estimateNoteText) {
+            try {
+                notifyStage = "tharstern_estimate_note";
+
+                console.log("📝 Adding estimate note (Gelato metadata → Tharstern Notes)...");
+                await postEstimateNoteToTharstern({ authHeader, estimateId, noteText: estimateNoteText });
+                console.log("✅ Estimate note added.");
+            } catch (err) {
+                console.error("❌ Failed to add estimate note.");
+                throw err;
+            }
+        } else {
+            console.log("📝 No metadata note to add (all three fields empty).");
+        }
 
         // Defaults if stages are skipped
         let jobId = null;
@@ -564,9 +646,9 @@ app.post('/gelato-webhook', async (req, res) => {
         try {
             notifyStage = "horizon_opxml";
 
-            const buyersOrderNumber = jobId
-                ? `Tharstern JobID: ${jobId}`
-                : `Tharstern JobID: UNKNOWN`;
+            const buyersOrderNumber = jobNo
+                ? `Tharstern JobNo: ${jobNo}`
+                : `Tharstern JobNo: UNKNOWN`;
 
             const lineDescription = "Gelato placeholder line";
 
