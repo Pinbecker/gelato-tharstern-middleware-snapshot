@@ -1,45 +1,45 @@
 {
   "schemaVersion": "v1",
-  "jobId": "53fa6dc5-7135-43b7-bfc6-719411c9c7bb",
-  "attemptId": "fd654205-92bf-4ba8-8e83-7eb3a323fe5e",
-  "quoteId": "9f59de02-b5fb-4522-a13b-ad9ec0c7ef93",
-  "jobName": "Wire-O Bound Book-estimation",
-  "estimateNumber": 522,
+  "jobId": "96b32578-da09-456e-99cd-98fee4afebd0",
+  "attemptId": "1ceef4fc-1b78-444f-9dce-72c8e0748606",
+  "quoteId": "cd4fa5cf-cf7b-44ed-9c91-0c31dd13e8d1",
+  "jobName": "Flat products-estimation",
+  "estimateNumber": 533,
   "estimate": [
     {
-      "estimateId": "e99745a1-b219-45cd-ac7c-d95292b8c142",
+      "estimateId": "e7544ac6-e1a1-4757-a91f-06c907b2122c",
       "status": "temporary",
-      "quantity": 50,
+      "quantity": 150000,
       "pricing": {
-        "price": 445.01,
-        "totalPrice": 445.01,
+        "price": 923.23,
+        "totalPrice": 923.23,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "wire-o-bound-book",
+          "productSku": "flat-products",
           "attributes": [
+            {
+              "key": "finishedSize",
+              "value": "A7"
+            },
             {
               "key": "finishedSizeOrientation",
               "value": "Portrait"
             },
             {
-              "key": "finishedSize",
-              "value": "A4"
-            },
-            {
               "key": "finishedWidth",
-              "value": 210
+              "value": 74
             },
             {
               "key": "finishedHeight",
-              "value": 297
+              "value": 105
             },
             {
               "key": "gutterGrindOff",
-              "value": 3
+              "value": 0
             },
             {
               "key": "extraGrip",
@@ -67,15 +67,15 @@
             },
             {
               "key": "productName",
-              "value": "Wire-O Bound Book"
+              "value": "Flat products"
             },
             {
               "key": "totalWeight",
-              "value": 18.09
+              "value": 151.52
             },
             {
               "key": "spineWidth",
-              "value": 4.680000000000001
+              "value": 0
             },
             {
               "key": "model",
@@ -84,12 +84,12 @@
             {
               "key": "tags",
               "value": [
-                "digital"
+                "litho"
               ]
             },
             {
               "key": "isDigital",
-              "value": true
+              "value": false
             }
           ],
           "parts": [
@@ -105,36 +105,32 @@
                   "value": "4/4"
                 },
                 {
-                  "key": "pageCount",
-                  "value": "80"
-                },
-                {
                   "key": "bleed",
                   "value": 3
                 },
                 {
                   "key": "sheetCount",
-                  "value": 1840
+                  "value": 4364
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 5
+                      "value": 25.78741784037559
                     }
                   ]
                 },
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-130-450x320"
+                      "value": "silk-130-720x520"
                     },
                     {
                       "key": "substrateCoat",
@@ -142,15 +138,15 @@
                     },
                     {
                       "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    SRA3    130G/SM"
+                      "value": "Essential Silk    B2    130G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 450
+                      "value": 720
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 320
+                      "value": 520
                     },
                     {
                       "key": "substrateWeight",
@@ -158,11 +154,11 @@
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.117
+                      "value": 0.111
                     },
                     {
                       "key": "price",
-                      "value": 48.2264
+                      "value": 299.50131999999996
                     }
                   ]
                 },
@@ -172,171 +168,28 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 7
+                      "value": 29
                     }
                   ],
                   "tags": [
-                    "digital"
+                    "litho"
                   ]
                 },
                 {
-                  "machineName": "Horizon AFC-566AKT (Short Run Only)",
-                  "machineType": "fold",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 0
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Work and Turn",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 1.1405074626865672
+                      "value": 1.0935572759480383
                     },
                     {
                       "key": "price",
-                      "value": 178.35029253731344
+                      "value": 189.65148858472537
                     }
                   ],
                   "tags": [
-                    "digital"
-                  ]
-                }
-              ]
-            },
-            {
-              "productSku": "cover",
-              "attributes": [
-                {
-                  "key": "bindingEdge",
-                  "value": "Long Edge"
-                },
-                {
-                  "key": "pageCount",
-                  "value": "4"
-                },
-                {
-                  "key": "spotFinish",
-                  "value": "None"
-                },
-                {
-                  "key": "lamination",
-                  "value": "None"
-                },
-                {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
-                },
-                {
-                  "key": "color",
-                  "value": "4/4"
-                },
-                {
-                  "key": "bleed",
-                  "value": 3
-                },
-                {
-                  "key": "sheetCount",
-                  "value": 41
-                }
-              ],
-              "productionSteps": [
-                {
-                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
-                  "machineType": "prepress",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
-                  "machineType": "substrate",
-                  "attributes": [
-                    {
-                      "key": "substrateSKU",
-                      "value": "silk-300-660x330"
-                    },
-                    {
-                      "key": "substrateCoat",
-                      "value": "Silk"
-                    },
-                    {
-                      "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    330mm x 660mm    300G/SM"
-                    },
-                    {
-                      "key": "substrateWidth",
-                      "value": 660
-                    },
-                    {
-                      "key": "substrateHeight",
-                      "value": 330
-                    },
-                    {
-                      "key": "substrateWeight",
-                      "value": 300
-                    },
-                    {
-                      "key": "substrateThickness",
-                      "value": 0.306
-                    },
-                    {
-                      "key": "price",
-                      "value": 3.83104
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Guillotine 1",
-                  "machineType": "cut",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 6.2
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Cylinder",
-                  "machineType": "crease",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 0
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse (LARGE SHEET SIZE)",
-                  "machineType": "print",
-                  "attributes": [
-                    {
-                      "key": "pressHours",
-                      "value": 0.11965217391304347
-                    },
-                    {
-                      "key": "price",
-                      "value": 10.145751739130436
-                    }
-                  ],
-                  "tags": [
-                    "digital"
+                    "litho"
                   ]
                 }
               ]
@@ -370,23 +223,31 @@
             "attributes": [
               {
                 "key": "packagingType",
-                "value": "12x9x6"
+                "value": "Square Box"
               },
               {
-                "key": "delivery-packageQuantity",
-                "value": 3
-              },
-              {
-                "key": "delivery-package",
-                "value": "12x9x6"
+                "key": "delivery-palletQuantity",
+                "value": 1
               },
               {
                 "key": "itemsPerPackage",
-                "value": 24
+                "value": 92295
+              },
+              {
+                "key": "delivery-palletType",
+                "value": "Printers Pallet"
+              },
+              {
+                "key": "delivery-packageQuantity",
+                "value": 2
+              },
+              {
+                "key": "delivery-package",
+                "value": "Square Box"
               },
               {
                 "key": "delivery-quantity",
-                "value": 3
+                "value": 2
               }
             ]
           }
@@ -405,7 +266,7 @@
     },
     {
       "key": "artwork-information",
-      "value": "gfdshfd"
+      "value": "fdsf"
     },
     {
       "key": "internal-instructions",
@@ -416,5 +277,5 @@
       "value": ""
     }
   ],
-  "created": "2026-03-03T14:18:27.972393Z"
+  "created": "2026-03-03T16:18:16.448906Z"
 }

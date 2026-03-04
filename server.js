@@ -90,6 +90,43 @@ function safeJsonForLogs(obj, maxChars = 20000) {
     return s;
 }
 
+function maskSecretUrl(url) {
+    if (!url) return "";
+    // basic masking so logs don't leak the full signature
+    return url.replace(/sig=[^&]+/i, "sig=***");
+}
+
+async function sendTeamsText(text) {
+    if (!envTrue("ENABLE_TEAMS_ALERTS", false)) return;
+
+    const url = process.env.TEAMS_WEBHOOK_URL;
+    if (!url) {
+        console.warn("⚠️ Teams alerts enabled but TEAMS_WEBHOOK_URL is missing");
+        return;
+    }
+
+    try {
+        // Flow expects: { "text": "..." }
+        await axios.post(
+            url,
+            { text },
+            { headers: { "Content-Type": "application/json" }, timeout: 10000 }
+        );
+    } catch (err) {
+        // Never break the middleware if Teams alerting fails
+        const status = err?.response?.status;
+        const data = err?.response?.data ? safeJsonForLogs(err.response.data, 2000) : "";
+        console.warn(`⚠️ Failed to send Teams alert (status=${status ?? "n/a"}) to ${maskSecretUrl(url)}: ${err.message}`);
+        if (data) console.warn(`   Teams alert error detail: ${data}`);
+    }
+}
+
+function extractTharsternProblems(err) {
+    const problems = err?.response?.data?.Details?.Result?.Problems;
+    if (Array.isArray(problems) && problems.length) return problems.join(" | ");
+    return null;
+}
+
 /**
  * Authenticates with Tharstern
  */
@@ -211,6 +248,11 @@ function getGelatoPressMachineName(part, product) {
  */
 app.post('/gelato-webhook', async (req, res) => {
     console.log("\n🔔 Received Gelato Order!");
+
+    // For alerting (keep updated as we progress)
+    let notifyStage = "start";
+    let notifyEstimateRef = null;
+    let notifyJobNo = null;
 
     try {
         // Log switches once per request
@@ -364,22 +406,8 @@ app.post('/gelato-webhook', async (req, res) => {
                     `Check PressMap.json for Gelato machineName aliases (including typos like "Xeorx").`
                 );
             }
-
-            // If you ever want "force fill" instead of failing, replace the strict block above with this:
-            // const fallbackPress =
-            //     pressMap[getGelatoPressMachineName(null, product)] ||
-            //     tharsternParts.find(p => !!p.SpecificPress)?.SpecificPress;
-            //
-            // if (!fallbackPress) {
-            //     throw new Error(`PRESS_MAPPING_MISSING: Cannot determine fallback press while enforcing SpecificPress rule.`);
-            // }
-            //
-            // for (const p of tharsternParts) {
-            //     if (!p.SpecificPress && !(p.IsNoPrinting === true)) {
-            //         p.SpecificPress = fallbackPress;
-            //     }
-            // }
         }
+
         // 5. Build Final Tharstern Payload
         const tharsternPayload = {
             "ProductTypeID": mapping.ProductTypeID,
@@ -399,6 +427,8 @@ app.post('/gelato-webhook', async (req, res) => {
 
         let apiResponse;
         try {
+            notifyStage = "tharstern_estimate";
+
             apiResponse = await axios.post(
                 `${THARSTERN_URL}/api/estrequest`,
                 tharsternPayload,
@@ -412,6 +442,7 @@ app.post('/gelato-webhook', async (req, res) => {
 
         const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
         const estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
+        notifyEstimateRef = estimateRef;
 
         if (!estimateId) {
             throw new Error("Estimate created but EstimateID missing from response");
@@ -429,6 +460,19 @@ app.post('/gelato-webhook', async (req, res) => {
         // -------------------------
         if (!STAGES.job) {
             console.log("⏭️  Stage skip: Tharstern job creation disabled (ENABLE_THARSTERN_JOB != true).");
+
+            if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
+                const msg =
+                    `✅ Middleware SUCCESS\n` +
+                    `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
+                    `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
+                    `JobNo: (skipped)\n` +
+                    `Customer: ${customerCode ?? "UNKNOWN"}\n` +
+                    `Title: ${jobTitle ?? "UNKNOWN"}\n` +
+                    `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
+                await sendTeamsText(msg);
+            }
+
             return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
         }
 
@@ -436,6 +480,8 @@ app.post('/gelato-webhook', async (req, res) => {
 
         let jobResponse;
         try {
+            notifyStage = "tharstern_job_create";
+
             jobResponse = await createJobFromEstimate(authHeader, estimateId);
         } catch (err) {
             console.error("   🧾 DEBUG (create job request):\n" + safeJsonForLogs({ EstimateID: estimateId }));
@@ -451,6 +497,7 @@ app.post('/gelato-webhook', async (req, res) => {
         const job = jobResponse.data?.Details?.Job ?? null;
         jobId = job?.ID ?? null;
         jobNo = job?.JobNo ?? null;
+        notifyJobNo = jobNo;
 
         console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
 
@@ -464,6 +511,8 @@ app.post('/gelato-webhook', async (req, res) => {
         const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
 
         try {
+            notifyStage = "tharstern_job_update";
+
             await updateJobFields(authHeader, jobId, {
                 Ref4: priorityValue,
                 Ref1: salesRepRef1
@@ -491,6 +540,19 @@ app.post('/gelato-webhook', async (req, res) => {
         // -------------------------
         if (!STAGES.horizon) {
             console.log("⏭️  Stage skip: Horizon disabled (ENABLE_HORIZON != true).");
+
+            if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
+                const msg =
+                    `✅ Middleware SUCCESS\n` +
+                    `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
+                    `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
+                    `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
+                    `Customer: ${customerCode ?? "UNKNOWN"}\n` +
+                    `Title: ${jobTitle ?? "UNKNOWN"}\n` +
+                    `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
+                await sendTeamsText(msg);
+            }
+
             return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
         }
 
@@ -500,6 +562,8 @@ app.post('/gelato-webhook', async (req, res) => {
         }
 
         try {
+            notifyStage = "horizon_opxml";
+
             const buyersOrderNumber = jobId
                 ? `Tharstern JobID: ${jobId}`
                 : `Tharstern JobID: UNKNOWN`;
@@ -546,6 +610,8 @@ app.post('/gelato-webhook', async (req, res) => {
             console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
 
             try {
+                notifyStage = "tharstern_writeback_sord";
+
                 await updateJobFields(authHeader, jobId, {
                     CustomerRef1: sordRef
                 });
@@ -575,7 +641,20 @@ app.post('/gelato-webhook', async (req, res) => {
             throw err;
         }
 
-        // Full success (all enabled stages completed)
+        // SUCCESS (all enabled stages completed)
+        if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
+            const msg =
+                `✅ Middleware SUCCESS\n` +
+                `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
+                `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
+                `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
+                `Customer: ${customerCode ?? "UNKNOWN"}\n` +
+                `Title: ${jobTitle ?? "UNKNOWN"}\n` +
+                `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
+            await sendTeamsText(msg);
+        }
+
+        // Full success response
         return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
 
     } catch (error) {
@@ -583,6 +662,23 @@ app.post('/gelato-webhook', async (req, res) => {
         if (error.response) {
             console.error("   API Detail:", JSON.stringify(error.response.data, null, 2));
         }
+
+        // Teams error alert (never throw from this)
+        const problems = extractTharsternProblems(error);
+
+        const msg =
+            `❌ Middleware ERROR\n` +
+            `Stage: ${notifyStage}\n` +
+            `EstimateNumber: ${req?.body?.estimateNumber ?? "UNKNOWN"}\n` +
+            `EstimateRef: ${notifyEstimateRef ?? "UNKNOWN"}\n` +
+            `JobNo: ${notifyJobNo ?? "UNKNOWN"}\n` +
+            `Customer: ${(req?.body?.customer?.accountIdentifier) ?? "ORB001"}\n` +
+            `Title: ${req?.body?.jobName ?? "UNKNOWN"}\n` +
+            `Error: ${error.message}\n` +
+            (problems ? `Problems: ${problems}\n` : "");
+
+        await sendTeamsText(msg);
+
         res.status(500).send(error.message);
     }
 });
