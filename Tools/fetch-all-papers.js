@@ -24,7 +24,7 @@ async function getTharsternToken() {
     });
     return `Basic ${Buffer.from(res.data.Details.Token).toString("base64")}`;
   } catch (err) {
-    throw new Error(`Authentication failed: ${err.message}`);
+    throw new Error(`Authentication failed: ${err.message}`, { cause: err });
   }
 }
 

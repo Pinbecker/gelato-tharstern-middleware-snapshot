@@ -62,8 +62,11 @@ async function getTraderByCodeV1(baseUrl, headers, traderCode) {
   if (typeof data === "string") {
     try {
       obj = JSON.parse(data);
-    } catch (e) {
-      throw new Error(`Failed to parse V1 trader response as JSON string. First 200 chars: ${String(data).slice(0, 200)}`);
+    } catch (err) {
+      throw new Error(
+        `Failed to parse V1 trader response as JSON string. First 200 chars: ${String(data).slice(0, 200)}`,
+        { cause: err }
+      );
     }
   }
 
