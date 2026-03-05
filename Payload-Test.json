@@ -1,29 +1,29 @@
 {
   "schemaVersion": "v1",
-  "jobId": "53e023f7-ac7e-4e14-9146-7beaebed8471",
-  "attemptId": "208133ac-ab47-4450-9505-be67693e0f57",
-  "quoteId": "ca0acbc3-7a13-4660-bb8f-8dfbec1be039",
-  "jobName": "business cards",
-  "estimateNumber": 531,
+  "jobId": "14db696a-e824-4c8e-ad25-a2bbc4aa8159",
+  "attemptId": "569cefa6-6cb2-4539-bf91-5a936717a64a",
+  "quoteId": "943763bc-8c07-445f-88c7-bb5fea79ffff",
+  "jobName": "Langshott Manor 4pp A5 Wedding Price List Est Estimate 65382 LP Test",
+  "estimateNumber": 539,
   "estimate": [
     {
-      "estimateId": "19ded228-6cb4-41c8-9b8b-a6ff9728e3c7",
+      "estimateId": "0941a77a-5136-45f2-8415-a5a84d3735ff",
       "status": "draft",
-      "quantity": 1000,
+      "quantity": 250,
       "pricing": {
-        "price": 47.51,
-        "totalPrice": 47.51,
+        "price": 92.32,
+        "totalPrice": 92.32,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "flat-products",
+          "productSku": "folded-leaflets",
           "attributes": [
             {
               "key": "finishedSize",
-              "value": "Business Card (Europe)"
+              "value": "A5"
             },
             {
               "key": "finishedSizeOrientation",
@@ -31,11 +31,11 @@
             },
             {
               "key": "finishedWidth",
-              "value": 85
+              "value": 148
             },
             {
               "key": "finishedHeight",
-              "value": 55
+              "value": 210
             },
             {
               "key": "gutterGrindOff",
@@ -67,11 +67,11 @@
             },
             {
               "key": "productName",
-              "value": "Flat products"
+              "value": "Folded Leaflets"
             },
             {
               "key": "totalWeight",
-              "value": 1.64
+              "value": 3.89
             },
             {
               "key": "spineWidth",
@@ -97,12 +97,16 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "color",
-                  "value": "4/4"
+                  "key": "pageCount",
+                  "value": "4 panel (Half fold)"
                 },
                 {
                   "key": "laminationCoverage",
                   "value": "N/A"
+                },
+                {
+                  "key": "color",
+                  "value": "4/4"
                 },
                 {
                   "key": "bleed",
@@ -110,7 +114,7 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 49
+                  "value": 153
                 }
               ],
               "productionSteps": [
@@ -130,7 +134,7 @@
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "uncoated-350-450x320"
+                      "value": "uncoated-250-450x320"
                     },
                     {
                       "key": "substrateCoat",
@@ -138,7 +142,7 @@
                     },
                     {
                       "key": "substrateName",
-                      "value": "Coral Digital    SRA3    350G/SM"
+                      "value": "Coral Digital    SRA3    250G/SM"
                     },
                     {
                       "key": "substrateWidth",
@@ -150,15 +154,15 @@
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 350
+                      "value": 250
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.407
+                      "value": 0.287
                     },
                     {
                       "key": "price",
-                      "value": 4.560919999999999
+                      "value": 10.062809999999999
                     }
                   ]
                 },
@@ -168,7 +172,33 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 9
+                      "value": 6.2
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Duplofold DC-446",
+                  "machineType": "fold",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 3.8544
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Duplofold DC-446",
+                  "machineType": "crease",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 10.40375
                     }
                   ],
                   "tags": [
@@ -181,11 +211,11 @@
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.07125373134328358
+                      "value": 0.13334328358208955
                     },
                     {
                       "key": "price",
-                      "value": 7.447726268656717
+                      "value": 17.37171671641791
                     }
                   ],
                   "tags": [
@@ -200,17 +230,17 @@
     }
   ],
   "customer": {
-    "id": "6e3dc58f-9801-4eab-b875-bf9307988313",
-    "name": "Adams Harrison Solicitors",
-    "customerReferenceId": "adaharo",
+    "id": "0d569ba5-edc3-4b2e-9459-3dab4b932b50",
+    "name": "The Alexander Hotel Collection",
+    "customerReferenceId": "uto001",
     "currency": "GBP",
-    "accountIdentifier": "ADAHARO",
+    "accountIdentifier": "UTO001",
     "defaultVatRate": 20,
     "paymentTerms": 30
   },
   "createdBy": {
-    "name": "Daniel Coakes",
-    "email": "dcoakes@tbsg.co.uk"
+    "name": "Lorraine Phillips",
+    "email": "lphillips@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
@@ -227,6 +257,14 @@
             "productSku": "shipment-packages",
             "attributes": [
               {
+                "key": "delivery-package",
+                "value": "12x9x3"
+              },
+              {
+                "key": "itemsPerPackage",
+                "value": 310
+              },
+              {
                 "key": "delivery-quantity",
                 "value": 1
               },
@@ -237,14 +275,6 @@
               {
                 "key": "delivery-packageQuantity",
                 "value": 1
-              },
-              {
-                "key": "delivery-package",
-                "value": "12x9x3"
-              },
-              {
-                "key": "itemsPerPackage",
-                "value": 2951
               }
             ]
           }
@@ -263,16 +293,16 @@
     },
     {
       "key": "artwork-information",
-      "value": "Here is some\nartwork\ninstructions"
+      "value": "test artwork"
     },
     {
       "key": "internal-instructions",
-      "value": "Internal instructions\nsome more\nsome more\nsome more"
+      "value": "And here"
     },
     {
       "key": "notes-for-customer",
-      "value": "Note for customer\nand more\nand more\nand more"
+      "value": "Notes Here"
     }
   ],
-  "created": "2026-03-03T16:11:48.116292Z"
+  "created": "2026-03-05T12:53:50.011433Z"
 }

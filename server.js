@@ -19,7 +19,7 @@ const DATA_DIR = path.join(__dirname, 'Reference_Data');
 const MAPPING_DIR = path.join(__dirname, 'Mappings');
 const { createHorizonOrderFromGelato } = require('./horizon-opxml');
 
-// State Variables
+// In-memory reference data.
 let libraryPapers = [];
 let productMap = {};
 let pressMap = {};
@@ -219,7 +219,7 @@ function resetIdempotencyStateForTests() {
 
 function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle }) {
     return (
-        `âœ… Middleware SUCCESS\n` +
+        `Middleware SUCCESS\n` +
         `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
         `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
         `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
@@ -236,45 +236,57 @@ async function notifySuccessIfEnabled({ payload, estimateRef, jobNo, customerCod
 
 setInterval(cleanupIdempotencyCache, 60 * 1000).unref();
 
+function parseJsonWithBom(filePath) {
+    const buffer = fs.readFileSync(filePath);
+    let content = (buffer[0] === 0xFF && buffer[1] === 0xFE)
+        ? buffer.toString("utf16le")
+        : buffer.toString("utf8");
+    if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
+    return JSON.parse(content);
+}
+
+function tharsternHeaders(authHeader) {
+    return {
+        Authorization: authHeader,
+        "Content-Type": "application/json"
+    };
+}
+
 
 /**
- * Loads all reference JSON data and mapping files into memory
+ * Load local reference and mapping files into memory at startup.
  */
 function loadData() {
     try {
-        // ---- Papers library (Reference_Data/Papers.json) ----
-        const buffer = fs.readFileSync(path.join(DATA_DIR, 'Papers.json'));
-        let content = (buffer[0] === 0xFF && buffer[1] === 0xFE) ? buffer.toString('utf16le') : buffer.toString('utf8');
-        if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
-        const json = JSON.parse(content);
+        const json = parseJsonWithBom(path.join(DATA_DIR, "Papers.json"));
         libraryPapers = (json.Details && json.Details.Items) ? json.Details.Items : (json.Items || json);
 
-        // ---- Required mapping files ----
-        productMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'ProductMap.json'), 'utf8'));
-        pressMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, 'PressMap.json'), 'utf8'));
+        // Required mapping files.
+        productMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, "ProductMap.json"), "utf8"));
+        pressMap = JSON.parse(fs.readFileSync(path.join(MAPPING_DIR, "PressMap.json"), "utf8"));
 
-        // ---- Optional mapping files ----
-        const paperMapPath = path.join(MAPPING_DIR, 'PaperMap.json');
+        // Optional mapping files.
+        const paperMapPath = path.join(MAPPING_DIR, "PaperMap.json");
         if (fs.existsSync(paperMapPath)) {
-            paperMap = JSON.parse(fs.readFileSync(paperMapPath, 'utf8'));
+            paperMap = JSON.parse(fs.readFileSync(paperMapPath, "utf8"));
         } else {
             paperMap = {};
         }
 
-        const sizeMapPath = path.join(MAPPING_DIR, 'SizeMap.json');
+        const sizeMapPath = path.join(MAPPING_DIR, "SizeMap.json");
         if (fs.existsSync(sizeMapPath)) {
-            sizeMap = JSON.parse(fs.readFileSync(sizeMapPath, 'utf8'));
+            sizeMap = JSON.parse(fs.readFileSync(sizeMapPath, "utf8"));
         } else {
             sizeMap = {};
         }
 
-        console.log(
-            `âœ… Loaded Data: ${libraryPapers.length} papers, ` +
-            `${Object.keys(paperMap).length} paper mappings, ` +
-            `${Object.keys(sizeMap).length} size mappings.`
-        );
+        logEvent("info", "reference_data_loaded", {
+            papers: libraryPapers.length,
+            paperMappings: Object.keys(paperMap).length,
+            sizeMappings: Object.keys(sizeMap).length
+        });
     } catch (e) {
-        console.error("âŒ Data Load Error:", e.message);
+        logEvent("error", "reference_data_load_failed", { message: e.message });
         process.exit(1);
     }
 }
@@ -294,7 +306,7 @@ function safeJsonForLogs(obj, maxChars = 20000) {
 
 function maskSecretUrl(url) {
     if (!url) return "";
-    // basic masking so logs don't leak the full signature
+    // Mask Flow query signatures if present.
     return url.replace(/sig=[^&]+/i, "sig=***");
 }
 
@@ -303,23 +315,25 @@ async function sendTeamsText(text) {
 
     const url = process.env.TEAMS_WEBHOOK_URL;
     if (!url) {
-        console.warn("âš ï¸ Teams alerts enabled but TEAMS_WEBHOOK_URL is missing");
+        logEvent("warn", "teams_alerts_enabled_without_webhook_url");
         return;
     }
 
     try {
-        // Flow expects: { "text": "..." }
         await axios.post(
             url,
             { text },
             { headers: { "Content-Type": "application/json" }, timeout: 10000 }
         );
     } catch (err) {
-        // Never break the middleware if Teams alerting fails
         const status = err?.response?.status;
         const data = err?.response?.data ? safeJsonForLogs(err.response.data, 2000) : "";
-        console.warn(`âš ï¸ Failed to send Teams alert (status=${status ?? "n/a"}) to ${maskSecretUrl(url)}: ${err.message}`);
-        if (data) console.warn(`   Teams alert error detail: ${data}`);
+        logEvent("warn", "teams_alert_failed", {
+            status: status ?? "n/a",
+            url: maskSecretUrl(url),
+            message: err.message,
+            detail: data || null
+        });
     }
 }
 
@@ -336,7 +350,6 @@ function getGelatoMetadataValue(payload, key) {
     const val = found?.value;
     if (val === null || val === undefined) return "";
     if (typeof val === "string") return val.trim();
-    // If Gelato ever sends non-string here, stringify safely.
     try { return String(val).trim(); } catch { return ""; }
 }
 
@@ -345,14 +358,12 @@ function buildEstimateNoteText({ artworkInfo, internalInstructions, notesForCust
     const i = (internalInstructions || "").trim();
     const n = (notesForCustomer || "").trim();
 
-    // If all empty, return empty string so we can omit note entirely
     if (!a && !i && !n) return "";
 
     const artworkBlock = a ? a : "No artwork information";
     const internalBlock = i ? i : "No internal instructions";
     const customerBlock = n ? n : "No notes for customer";
 
-    // IMPORTANT: keep the structure even if content is missing
     return [
         "Artwork Information:",
         artworkBlock,
@@ -366,7 +377,7 @@ function buildEstimateNoteText({ artworkInfo, internalInstructions, notesForCust
 }
 
 async function postEstimateNoteToTharstern({ authHeader, estimateId, noteText }) {
-    // ModuleType.Value for Estimate: you proved 1 works in your standalone script
+    // ModuleType.Value=1 targets Estimate notes.
     const payload = {
         ModuleType: { Value: 1 },
         ModuleID: estimateId,
@@ -377,15 +388,13 @@ async function postEstimateNoteToTharstern({ authHeader, estimateId, noteText })
     const res = await axios.post(
         `${THARSTERN_URL}/api/notes`,
         payload,
-        { headers: { Authorization: authHeader, "Content-Type": "application/json" } }
+        { headers: tharsternHeaders(authHeader) }
     );
 
     return res.data;
 }
 
-/**
- * Authenticates with Tharstern
- */
+// Create API auth header for Tharstern.
 async function getTharsternToken() {
     try {
         const res = await axios.get(`${THARSTERN_URL}/api/authentication/GenerateAPIToken`, { 
@@ -402,26 +411,18 @@ async function getTharsternToken() {
 }
 
 async function createJobFromEstimate(authHeader, estimateId) {
-    // Swagger says EstimateID is required.
     const body = { EstimateID: estimateId };
-
-    // We only need basic detail for now.
     const url = `${THARSTERN_URL}/api/job/createfromestimate?jobDetailLevel=Basic`;
 
     return axios.post(url, body, {
-        headers: {
-            'Authorization': authHeader,
-            'Content-Type': 'application/json'
-        }
+        headers: tharsternHeaders(authHeader)
     });
 }
 
 async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
     if (!jobId) throw new Error("updateJobFields called with missing jobId");
 
-    // Build a minimal body:
-    // - JobID is required
-    // - Only include fields that are NOT null/undefined (so we donâ€™t overwrite by accident)
+    // Send only provided fields to avoid accidental overwrites.
     const body = { JobID: jobId };
 
     for (const [key, value] of Object.entries(fieldsToUpdate || {})) {
@@ -433,10 +434,7 @@ async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
     const url = `${THARSTERN_URL}/api/job/update`;
 
     return axios.post(url, body, {
-        headers: {
-            'Authorization': authHeader,
-            'Content-Type': 'application/json'
-        }
+        headers: tharsternHeaders(authHeader)
     });
 }
 
@@ -447,18 +445,16 @@ class ValidationError extends Error {
         this.details = details;
     }
 }
-
-
-
-/**
- * Paper Lookup (Manual Map -> Partial Library Match)
- */
+// Resolve Gelato substrate name to Tharstern paper code.
 function findPaperCode(gelatoString) {
-    if (!gelatoString) return "PAP_DEFAULT"; 
+    if (!gelatoString) return "PAP_DEFAULT";
 
     const entry = paperMap[gelatoString];
     if (!entry || !entry.tharsternCode) {
-        console.log(`   âš ï¸  NOT IN MAP: "${gelatoString}" -> Using PAP_DEFAULT`);
+        logEvent("warn", "paper_map_missing_entry", {
+            gelatoString,
+            fallback: "PAP_DEFAULT"
+        });
         return "PAP_DEFAULT";
     }
 
@@ -469,26 +465,24 @@ function findPaperCode(gelatoString) {
         return libraryMatch.Code; 
     }
 
-    console.log(`   âš ï¸  MAP CODE "${mapCode}" NOT FOUND IN Papers.json -> Using PAP_DEFAULT`);
-    return "PAP_DEFAULT"; 
+    logEvent("warn", "paper_map_code_not_in_library", {
+        mapCode,
+        fallback: "PAP_DEFAULT"
+    });
+    return "PAP_DEFAULT";
 }
 
 function getAttribute(attributes, key) {
     const attr = attributes?.find(a => a.key === key);
     return attr ? attr.value : null;
 }
-// Helper to find a value in Gelato's metadata array
-function getMetadata(metadataArray, key) {
-    const item = metadataArray?.find(m => m.key === key);
-    return item ? item.value : null;
-}
-
+// Find the first machine name for a given production step type.
 function findMachineNameForType(productionSteps, machineType) {
     const step = productionSteps?.find(s => s.machineType === machineType);
     return step?.machineName || null;
 }
 
-// Prefer print step, then prepress, and fall back to product-level steps
+// Prefer part print/prepress, then product print/prepress.
 function getGelatoPressMachineName(part, product) {
     return (
         findMachineNameForType(part?.productionSteps, 'print') ||
@@ -768,7 +762,7 @@ app.post('/gelato-webhook', async (req, res) => {
             apiResponse = await axios.post(
                 `${THARSTERN_URL}/api/estrequest`,
                 tharsternPayload,
-                { headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } }
+                { headers: tharsternHeaders(authHeader) }
             );
         } catch (err) {
             logEvent("error", "tharstern_estimate_failed", {
@@ -1058,7 +1052,7 @@ app.post('/gelato-webhook', async (req, res) => {
 
         const problems = extractTharsternProblems(error);
         const msg =
-            `❌ Middleware ERROR\n` +
+            `Middleware ERROR\n` +
             `RequestId: ${requestId}\n` +
             `Stage: ${notifyStage}\n` +
             `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +

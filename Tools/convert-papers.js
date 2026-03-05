@@ -73,11 +73,11 @@ function convert() {
         }
 
         fs.writeFileSync(JSON_OUTPUT, JSON.stringify(mapping, null, 4));
-        console.log(`✅ Created structured JSON at ${JSON_OUTPUT}`);
+        console.log(`Created structured JSON at ${JSON_OUTPUT}`);
         console.log(`   Sample Entry: "${Object.keys(mapping)[0]}": ${JSON.stringify(mapping[Object.keys(mapping)[0]])}`);
 
     } catch (err) {
-        console.error("❌ Conversion Error:", err.message);
+        console.error("Conversion error:", err.message);
     }
 }
 
