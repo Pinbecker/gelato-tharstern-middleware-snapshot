@@ -54,7 +54,7 @@ function buildAddressXml(addr, countryCode) {
   <City>${town}</City>
   <State>${county}</State>
   <PostCode>${postcode}</PostCode>
-  <Country Code="Country Code">${xmlEscape(countryCode)}</Country>
+  <Country Code="${xmlEscape(countryCode)}">${xmlEscape(countryCode)}</Country>
 </Address>`.trim();
 }
 

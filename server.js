@@ -1,13 +1,18 @@
-const express = require('express');
+﻿const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
+const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3100;
 
-app.use(express.json());
+app.use(express.json({
+    verify: (req, _res, buf) => {
+        req.rawBody = Buffer.from(buf);
+    }
+}));
 
 const THARSTERN_URL = process.env.THARSTERN_BASEURL; 
 const DATA_DIR = path.join(__dirname, 'Reference_Data');
@@ -20,6 +25,12 @@ let productMap = {};
 let pressMap = {};
 let paperMap = {};
 let sizeMap = {};
+const processedWebhookRequests = new Map();
+const inFlightWebhookRequests = new Set();
+
+const IDEMPOTENCY_TTL_MS = Number(process.env.IDEMPOTENCY_TTL_MS || (6 * 60 * 60 * 1000));
+const LOG_LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
+const LOG_LEVEL = String(process.env.LOG_LEVEL || "info").toLowerCase();
 
 
 function envTrue(name, defaultValue = false) {
@@ -33,6 +44,197 @@ const STAGES = {
     job: envTrue("ENABLE_THARSTERN_JOB", true),
     horizon: envTrue("ENABLE_HORIZON", false)
 };
+
+function shouldLog(level) {
+    const threshold = LOG_LEVELS[LOG_LEVEL] ?? LOG_LEVELS.info;
+    const value = LOG_LEVELS[level] ?? LOG_LEVELS.info;
+    return value >= threshold;
+}
+
+function logEvent(level, event, meta = {}) {
+    if (!shouldLog(level)) return;
+    const entry = {
+        timestamp: new Date().toISOString(),
+        level,
+        event,
+        ...meta
+    };
+    let line;
+    try {
+        line = JSON.stringify(entry);
+    } catch (err) {
+        line = safeJsonForLogs({ level, event, serializeError: err.message }, 8000);
+    }
+    if (line.length > 8000) {
+        line = line.slice(0, 8000) + `<<TRUNCATED:${line.length - 8000}>>`;
+    }
+    if (level === "error") {
+        console.error(line);
+        return;
+    }
+    if (level === "warn") {
+        console.warn(line);
+        return;
+    }
+    console.log(line);
+}
+
+function getHeader(req, name) {
+    if (!req || !name) return undefined;
+    return req.get ? req.get(name) : req.headers?.[name.toLowerCase()];
+}
+
+function getRequestId(req) {
+    return (
+        getHeader(req, "x-request-id") ||
+        getHeader(req, "x-correlation-id") ||
+        crypto.randomUUID()
+    );
+}
+
+function getTokenFromHeaders(req) {
+    const tokenHeader = getHeader(req, "x-webhook-token") || getHeader(req, "x-gelato-token");
+    if (tokenHeader) return String(tokenHeader).trim();
+
+    const authHeader = getHeader(req, "authorization");
+    if (!authHeader) return "";
+    const match = String(authHeader).match(/^Bearer\s+(.+)$/i);
+    return match ? match[1].trim() : "";
+}
+
+function timingSafeEqualStrings(a, b) {
+    if (typeof a !== "string" || typeof b !== "string") return false;
+    const left = Buffer.from(a);
+    const right = Buffer.from(b);
+    if (left.length !== right.length) return false;
+    return crypto.timingSafeEqual(left, right);
+}
+
+function verifyWebhookAuth(req) {
+    if (!envTrue("ENABLE_WEBHOOK_AUTH", false)) {
+        return { ok: true, mode: "disabled" };
+    }
+
+    const expectedToken = (
+        process.env.WEBHOOK_AUTH_TOKEN ||
+        process.env.GELATO_WEBHOOK_TOKEN ||
+        ""
+    ).trim();
+
+    const hmacSecret = (
+        process.env.WEBHOOK_HMAC_SECRET ||
+        process.env.GELATO_WEBHOOK_SECRET ||
+        ""
+    ).trim();
+
+    if (!expectedToken && !hmacSecret) {
+        return { ok: false, status: 500, reason: "auth_enabled_without_secret" };
+    }
+
+    const suppliedToken = getTokenFromHeaders(req);
+    if (expectedToken && suppliedToken && timingSafeEqualStrings(suppliedToken, expectedToken)) {
+        return { ok: true, mode: "token" };
+    }
+
+    if (hmacSecret) {
+        const signatureHeader =
+            getHeader(req, "x-gelato-signature") ||
+            getHeader(req, "x-hub-signature-256") ||
+            getHeader(req, "x-webhook-signature") ||
+            "";
+
+        if (!signatureHeader) {
+            return { ok: false, status: 401, reason: "missing_signature" };
+        }
+
+        const suppliedSignature = String(signatureHeader).split("=").pop().trim().toLowerCase();
+        const bodyBuffer = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
+        const expectedSignature = crypto
+            .createHmac("sha256", hmacSecret)
+            .update(bodyBuffer)
+            .digest("hex")
+            .toLowerCase();
+
+        if (timingSafeEqualStrings(suppliedSignature, expectedSignature)) {
+            return { ok: true, mode: "hmac" };
+        }
+
+        return { ok: false, status: 401, reason: "invalid_signature" };
+    }
+
+    return { ok: false, status: 401, reason: "invalid_token" };
+}
+
+function isIdempotencyEnabled() {
+    return envTrue("ENABLE_IDEMPOTENCY", true);
+}
+
+function cleanupIdempotencyCache() {
+    const now = Date.now();
+    for (const [key, value] of processedWebhookRequests.entries()) {
+        if ((now - value.completedAtMs) > IDEMPOTENCY_TTL_MS) {
+            processedWebhookRequests.delete(key);
+        }
+    }
+}
+
+function buildIdempotencyKey(payload) {
+    const explicitEventId = payload?.eventId || payload?.eventID || payload?.id || payload?.event_id;
+    if (explicitEventId) return `event:${String(explicitEventId)}`;
+
+    const estimateNumber = payload?.estimateNumber;
+    const productSku = payload?.estimate?.[0]?.products?.[0]?.productSku || "unknown_sku";
+    const quantity = payload?.estimate?.[0]?.quantity || "unknown_qty";
+    if (estimateNumber) return `estimate:${estimateNumber}:${productSku}:${quantity}`;
+
+    try {
+        const digest = crypto
+            .createHash("sha256")
+            .update(JSON.stringify(payload || {}))
+            .digest("hex");
+        return `body:${digest}`;
+    } catch (_err) {
+        return null;
+    }
+}
+
+function rememberWebhookResult(idempotencyKey, responsePayload) {
+    if (!idempotencyKey) return;
+    processedWebhookRequests.set(idempotencyKey, {
+        completedAtMs: Date.now(),
+        responsePayload
+    });
+    inFlightWebhookRequests.delete(idempotencyKey);
+}
+
+function releaseInFlightRequest(idempotencyKey) {
+    if (!idempotencyKey) return;
+    inFlightWebhookRequests.delete(idempotencyKey);
+}
+
+function resetIdempotencyStateForTests() {
+    processedWebhookRequests.clear();
+    inFlightWebhookRequests.clear();
+}
+
+function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle }) {
+    return (
+        `âœ… Middleware SUCCESS\n` +
+        `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
+        `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
+        `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
+        `Customer: ${customerCode ?? "UNKNOWN"}\n` +
+        `Title: ${jobTitle ?? "UNKNOWN"}\n` +
+        `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`
+    );
+}
+
+async function notifySuccessIfEnabled({ payload, estimateRef, jobNo, customerCode, jobTitle }) {
+    if (!envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) return;
+    await sendTeamsText(buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle }));
+}
+
+setInterval(cleanupIdempotencyCache, 60 * 1000).unref();
 
 
 /**
@@ -67,12 +269,12 @@ function loadData() {
         }
 
         console.log(
-            `✅ Loaded Data: ${libraryPapers.length} papers, ` +
+            `âœ… Loaded Data: ${libraryPapers.length} papers, ` +
             `${Object.keys(paperMap).length} paper mappings, ` +
             `${Object.keys(sizeMap).length} size mappings.`
         );
     } catch (e) {
-        console.error("❌ Data Load Error:", e.message);
+        console.error("âŒ Data Load Error:", e.message);
         process.exit(1);
     }
 }
@@ -101,7 +303,7 @@ async function sendTeamsText(text) {
 
     const url = process.env.TEAMS_WEBHOOK_URL;
     if (!url) {
-        console.warn("⚠️ Teams alerts enabled but TEAMS_WEBHOOK_URL is missing");
+        console.warn("âš ï¸ Teams alerts enabled but TEAMS_WEBHOOK_URL is missing");
         return;
     }
 
@@ -116,7 +318,7 @@ async function sendTeamsText(text) {
         // Never break the middleware if Teams alerting fails
         const status = err?.response?.status;
         const data = err?.response?.data ? safeJsonForLogs(err.response.data, 2000) : "";
-        console.warn(`⚠️ Failed to send Teams alert (status=${status ?? "n/a"}) to ${maskSecretUrl(url)}: ${err.message}`);
+        console.warn(`âš ï¸ Failed to send Teams alert (status=${status ?? "n/a"}) to ${maskSecretUrl(url)}: ${err.message}`);
         if (data) console.warn(`   Teams alert error detail: ${data}`);
     }
 }
@@ -219,7 +421,7 @@ async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
 
     // Build a minimal body:
     // - JobID is required
-    // - Only include fields that are NOT null/undefined (so we don’t overwrite by accident)
+    // - Only include fields that are NOT null/undefined (so we donâ€™t overwrite by accident)
     const body = { JobID: jobId };
 
     for (const [key, value] of Object.entries(fieldsToUpdate || {})) {
@@ -256,7 +458,7 @@ function findPaperCode(gelatoString) {
 
     const entry = paperMap[gelatoString];
     if (!entry || !entry.tharsternCode) {
-        console.log(`   ⚠️  NOT IN MAP: "${gelatoString}" -> Using PAP_DEFAULT`);
+        console.log(`   âš ï¸  NOT IN MAP: "${gelatoString}" -> Using PAP_DEFAULT`);
         return "PAP_DEFAULT";
     }
 
@@ -267,7 +469,7 @@ function findPaperCode(gelatoString) {
         return libraryMatch.Code; 
     }
 
-    console.log(`   ⚠️  MAP CODE "${mapCode}" NOT FOUND IN Papers.json -> Using PAP_DEFAULT`);
+    console.log(`   âš ï¸  MAP CODE "${mapCode}" NOT FOUND IN Papers.json -> Using PAP_DEFAULT`);
     return "PAP_DEFAULT"; 
 }
 
@@ -301,37 +503,118 @@ function getGelatoPressMachineName(part, product) {
  * Main Webhook Handler
  */
 app.post('/gelato-webhook', async (req, res) => {
-    console.log("\n🔔 Received Gelato Order!");
+    const requestId = getRequestId(req);
+    res.set("X-Request-Id", requestId);
 
-    // For alerting (keep updated as we progress)
+    const startedAtMs = Date.now();
     let notifyStage = "start";
     let notifyEstimateRef = null;
     let notifyJobNo = null;
+    let idempotencyKey = null;
+    let payload = {};
+
+    const respondSuccess = async ({ responsePayload, estimateRef, jobNo, customerCode, jobTitle }) => {
+        await notifySuccessIfEnabled({
+            payload,
+            estimateRef,
+            jobNo,
+            customerCode,
+            jobTitle
+        });
+        rememberWebhookResult(idempotencyKey, responsePayload);
+        logEvent("info", "webhook_success", {
+            requestId,
+            idempotencyKey,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateRef: estimateRef ?? null,
+            jobNo: jobNo ?? null,
+            durationMs: Date.now() - startedAtMs
+        });
+        return res.status(200).json(responsePayload);
+    };
 
     try {
-        // Log switches once per request
-        console.log("⚙️  Stage switches:", safeJsonForLogs(STAGES, 2000));
+        payload = req.body || {};
+        logEvent("info", "webhook_received", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            stageSwitches: STAGES
+        });
 
-        // Safety: never accept a webhook and do nothing
+        const authResult = verifyWebhookAuth(req);
+        if (!authResult.ok) {
+            logEvent("warn", "webhook_auth_failed", {
+                requestId,
+                reason: authResult.reason
+            });
+            return res.status(authResult.status || 401).json({ error: "Unauthorized webhook request" });
+        }
+
+        if (authResult.mode !== "disabled") {
+            logEvent("info", "webhook_auth_verified", {
+                requestId,
+                mode: authResult.mode
+            });
+        }
+
         if (!STAGES.estimate) {
             return res.status(500).send("ENABLE_THARSTERN_ESTIMATE is false; refusing to process webhook");
         }
 
-        const payload = req.body;
+        if (isIdempotencyEnabled()) {
+            cleanupIdempotencyCache();
+            idempotencyKey = buildIdempotencyKey(payload);
 
-        console.log(`   🔗 Gelato EstimateNumber: ${payload.estimateNumber ?? "N/A"}`);
+            if (idempotencyKey) {
+                const previous = processedWebhookRequests.get(idempotencyKey);
+                if (previous) {
+                    logEvent("warn", "webhook_duplicate_skipped", {
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber: payload?.estimateNumber ?? null
+                    });
+                    return res.status(200).json({
+                        ...previous.responsePayload,
+                        duplicate: true,
+                        idempotencyKey
+                    });
+                }
 
-        // 1. Metadata & Customer Extraction
+                if (inFlightWebhookRequests.has(idempotencyKey)) {
+                    logEvent("warn", "webhook_duplicate_in_flight", {
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber: payload?.estimateNumber ?? null
+                    });
+                    return res.status(200).json({
+                        status: "duplicate_in_progress",
+                        idempotencyKey
+                    });
+                }
+
+                inFlightWebhookRequests.add(idempotencyKey);
+            } else {
+                logEvent("warn", "idempotency_key_missing", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null
+                });
+            }
+        }
+
+        if (!Array.isArray(payload.estimate) || payload.estimate.length < 1) {
+            throw new ValidationError("Invalid payload: estimate array missing");
+        }
+
         const estimate = payload.estimate[0];
-        const product = estimate.products[0];
+        const product = estimate?.products?.[0];
+        if (!product) {
+            throw new ValidationError("Invalid payload: first estimate product missing");
+        }
+
         const gelatoSku = product.productSku;
+        const jobTitle = payload.jobName || `Gelato ${payload.estimateNumber || "Order"} - ${gelatoSku}`;
+        const customerCode = payload?.customer?.accountIdentifier || "ORB001";
 
-        const jobTitle = payload.jobName || `Gelato ${payload.estimateNumber || 'Order'} - ${gelatoSku}`;
-        const customerCode = (payload.customer && payload.customer.accountIdentifier)
-            ? payload.customer.accountIdentifier
-            : "ORB001";
-
-        // --- GELATO METADATA -> THARSTERN NOTE (single structured note) ---
         const artworkInfo = getGelatoMetadataValue(payload, "artwork-information");
         const internalInstructions = getGelatoMetadataValue(payload, "internal-instructions");
         const notesForCustomer = getGelatoMetadataValue(payload, "notes-for-customer");
@@ -342,14 +625,17 @@ app.post('/gelato-webhook', async (req, res) => {
             notesForCustomer
         });
 
-        console.log(`   📝 Job Title: "${jobTitle}"`);
-        console.log(`   👤 Customer:  "${customerCode}"`);
+        logEvent("info", "webhook_mapped_identity", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            customerCode,
+            gelatoSku,
+            title: jobTitle
+        });
 
-        // 2. Product Mapping lookup
         const mapping = productMap[gelatoSku];
         if (!mapping) throw new Error(`Unknown SKU: ${gelatoSku}`);
 
-        // 3. Sizing Logic
         const gelatoSize = getAttribute(product.attributes, 'finishedSize');
         let tharsternSize;
 
@@ -363,7 +649,6 @@ app.post('/gelato-webhook', async (req, res) => {
             };
         }
 
-        // 4. Parts Transformation
         const tharsternParts = product.parts.map(part => {
             const partSku = part.productSku;
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
@@ -380,28 +665,18 @@ app.post('/gelato-webhook', async (req, res) => {
 
             const gPages = getAttribute(part.attributes, 'pageCount');
             const gLeaves = getAttribute(part.attributes, 'leaves');
-            let finalPageCount = gLeaves ? (parseInt(gLeaves) * 2) : parseInt(gPages || 2);
+            const finalPageCount = gLeaves ? (parseInt(gLeaves) * 2) : parseInt(gPages || 2);
 
             const substrateStep = part.productionSteps.find(s => s.machineType === 'substrate');
             const paperCode = findPaperCode(getAttribute(substrateStep?.attributes, 'substrateName'));
 
-            // ✅ UPDATED PRESS RESOLUTION (print -> prepress -> product-level)
             const gelatoMachineName = getGelatoPressMachineName(part, product);
             const tharsternPressName = pressMap[gelatoMachineName] || null;
 
             const colourRaw = getAttribute(part.attributes, 'color') || "4/4";
             const [front, back] = colourRaw.split('/').map(Number);
 
-            // 🚫 Intentionally fail for "no printing" jobs (0/0) for now
             if (front === 0 && back === 0) {
-                console.error("⚠️ No-print (0/0) received from Gelato. This is intentionally blocked for now.");
-                console.error(`   Gelato SKU: ${gelatoSku}`);
-                console.error(`   Part SKU: ${partSku}`);
-                console.error(`   Colour: ${colourRaw}`);
-                console.error(`   PaperCode: ${paperCode}`);
-                console.error(`   Pages: ${finalPageCount}`);
-                console.error("   Reason: Tharstern estimation rejects 0/0 with 'no suitable ink profiles', and no-print mode is not implemented yet.");
-
                 throw new Error(`NO_PRINTING_NOT_SUPPORTED: Estimate ${estimate.estimateNumber} color ${colourRaw} for SKU ${gelatoSku} (part ${partSku}).`);
             }
 
@@ -423,20 +698,20 @@ app.post('/gelato-webhook', async (req, res) => {
             return partObj;
         }).filter(p => p !== null);
 
-        // --- NOTEPAD BACKING BOARD LOGIC ---
         const isNotepad = gelatoSku === 'notepads';
-
-        // backingBoardIncluded is on part.attributes in Gelato payloads (not product.attributes)
         const anyPartNeedsBackingBoard = product.parts?.some(p =>
             String(getAttribute(p.attributes, 'backingBoardIncluded') || '').trim().toLowerCase() === 'yes'
         );
 
         if (isNotepad && anyPartNeedsBackingBoard) {
-            console.log("   🛡️  Notepad detected: Injecting Part 93 (Backing Board)");
+            logEvent("info", "notepad_backing_board_added", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null
+            });
 
             tharsternParts.push({
                 "ProductTypePartID": 93,
-                "PaperCode": "BACKINGBOARD",   // confirm this exists in Papers.json / MIS
+                "PaperCode": "BACKINGBOARD",
                 "Pages": 2,
                 "FrontProcess": 0,
                 "BackProcess": 0,
@@ -444,22 +719,15 @@ app.post('/gelato-webhook', async (req, res) => {
             });
         }
 
-        // --- ENFORCE THARSTERN RULE ---
-        // Tharstern rejects if one part has SpecificPress and another part does not.
-        // So: if ANY part has SpecificPress, require it on ALL printable parts.
         const anyHasSpecificPress = tharsternParts.some(p => !!p.SpecificPress);
 
         if (anyHasSpecificPress) {
-            // Strict mode (recommended for your error-hunting):
-            // If any printable part is missing SpecificPress, fail early with a clear message.
             const missingIndex = tharsternParts.findIndex(p =>
                 !p.SpecificPress && !(p.IsNoPrinting === true)
             );
 
             if (missingIndex >= 0) {
                 const missingPart = tharsternParts[missingIndex];
-
-                // Extra diagnostics for the log to help you fix PressMap.json quickly
                 const missingPartId = missingPart?.ProductTypePartID;
                 const productLevelMachineName = getGelatoPressMachineName(null, product);
 
@@ -472,7 +740,6 @@ app.post('/gelato-webhook', async (req, res) => {
             }
         }
 
-        // 5. Build Final Tharstern Payload
         const tharsternPayload = {
             "ProductTypeID": mapping.ProductTypeID,
             "Title": jobTitle,
@@ -482,14 +749,19 @@ app.post('/gelato-webhook', async (req, res) => {
             "IsLocked": false,
             "FinishedSize": tharsternSize,
             "RequiredDateTime": new Date(Date.now() + 86400000).toISOString(),
-            // ✅ Removed Ref5 (artwork-info no longer stored in Ref fields)
             "Parts": tharsternParts
         };
 
-        console.log(`🚀 Sending to Tharstern (ProductType: ${mapping.ProductTypeID})...`);
-        const authHeader = await getTharsternToken();
+        logEvent("info", "tharstern_estimate_start", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            productTypeId: mapping.ProductTypeID,
+            partsCount: tharsternParts.length
+        });
 
+        const authHeader = await getTharsternToken();
         let apiResponse;
+        const estimateStart = Date.now();
         try {
             notifyStage = "tharstern_estimate";
 
@@ -499,8 +771,20 @@ app.post('/gelato-webhook', async (req, res) => {
                 { headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' } }
             );
         } catch (err) {
-            console.error("   🧾 DEBUG (inbound Gelato payload):\n" + safeJsonForLogs(payload));
-            console.error("   🧾 DEBUG (outbound Tharstern payload):\n" + safeJsonForLogs(tharsternPayload));
+            logEvent("error", "tharstern_estimate_failed", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                durationMs: Date.now() - estimateStart,
+                message: err.message,
+                status: err?.response?.status ?? null
+            });
+            if (envTrue("LOG_VERBOSE_PAYLOADS", false)) {
+                logEvent("debug", "tharstern_estimate_debug_payloads", {
+                    requestId,
+                    inboundPayload: payload,
+                    outboundPayload: tharsternPayload
+                });
+            }
             throw err;
         }
 
@@ -512,67 +796,75 @@ app.post('/gelato-webhook', async (req, res) => {
             throw new Error("Estimate created but EstimateID missing from response");
         }
 
-        console.log("✅ Estimate created. Estimate ID:", estimateId, "| EstimateRef:", estimateRef ?? "N/A");
+        logEvent("info", "tharstern_estimate_success", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateId,
+            estimateRef,
+            durationMs: Date.now() - estimateStart
+        });
 
-        // -------------------------
-        // STAGE 1b: Add Note to Estimate (from Gelato metadata)
-        // -------------------------
         if (estimateNoteText) {
             try {
                 notifyStage = "tharstern_estimate_note";
-
-                console.log("📝 Adding estimate note (Gelato metadata → Tharstern Notes)...");
                 await postEstimateNoteToTharstern({ authHeader, estimateId, noteText: estimateNoteText });
-                console.log("✅ Estimate note added.");
+                logEvent("info", "tharstern_estimate_note_success", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    estimateId
+                });
             } catch (err) {
-                console.error("❌ Failed to add estimate note.");
+                logEvent("error", "tharstern_estimate_note_failed", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    estimateId,
+                    message: err.message,
+                    status: err?.response?.status ?? null
+                });
                 throw err;
             }
         } else {
-            console.log("📝 No metadata note to add (all three fields empty).");
+            logEvent("debug", "tharstern_estimate_note_skipped", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                reason: "metadata_empty"
+            });
         }
 
-        // Defaults if stages are skipped
         let jobId = null;
         let jobNo = null;
         let horizonResult = { enabled: false, status: "skipped" };
 
-        // -------------------------
-        // STAGE 2: Create Job + Update Job Fields
-        // -------------------------
         if (!STAGES.job) {
-            console.log("⏭️  Stage skip: Tharstern job creation disabled (ENABLE_THARSTERN_JOB != true).");
+            logEvent("info", "tharstern_job_stage_skipped", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null
+            });
 
-            if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
-                const msg =
-                    `✅ Middleware SUCCESS\n` +
-                    `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
-                    `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
-                    `JobNo: (skipped)\n` +
-                    `Customer: ${customerCode ?? "UNKNOWN"}\n` +
-                    `Title: ${jobTitle ?? "UNKNOWN"}\n` +
-                    `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
-                await sendTeamsText(msg);
-            }
-
-            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+            const responsePayload = { estimateId, estimateRef, jobId, jobNo, horizonResult };
+            return respondSuccess({
+                responsePayload,
+                estimateRef,
+                jobNo: "(skipped)",
+                customerCode,
+                jobTitle
+            });
         }
 
-        console.log("🛠️  Creating Job from Estimate...");
-
         let jobResponse;
+        const jobCreateStart = Date.now();
         try {
             notifyStage = "tharstern_job_create";
-
             jobResponse = await createJobFromEstimate(authHeader, estimateId);
         } catch (err) {
-            console.error("   🧾 DEBUG (create job request):\n" + safeJsonForLogs({ EstimateID: estimateId }));
-
-            if (err.response) {
-                console.error("   API Detail:", safeJsonForLogs(err.response.data));
-            } else {
-                console.error("   Error Message:", err.message);
-            }
+            logEvent("error", "tharstern_job_create_failed", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                estimateId,
+                durationMs: Date.now() - jobCreateStart,
+                message: err.message,
+                status: err?.response?.status ?? null
+            });
             throw err;
         }
 
@@ -581,13 +873,18 @@ app.post('/gelato-webhook', async (req, res) => {
         jobNo = job?.JobNo ?? null;
         notifyJobNo = jobNo;
 
-        console.log("✅ Job created. Job ID:", jobId ?? "N/A", "| JobNo:", jobNo ?? "N/A");
-
         if (!jobId) {
             throw new Error("Job created but JobID missing from response");
         }
 
-        console.log("🧩 Updating Tharstern job fields (Ref4 Priority, optional Ref1 Sales Rep)...");
+        logEvent("info", "tharstern_job_create_success", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateId,
+            jobId,
+            jobNo,
+            durationMs: Date.now() - jobCreateStart
+        });
 
         const priorityValue = "Standard";
         const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
@@ -599,46 +896,44 @@ app.post('/gelato-webhook', async (req, res) => {
                 Ref4: priorityValue,
                 Ref1: salesRepRef1
             });
-
-            console.log(`✅ Job updated. Ref4="${priorityValue}"` + (salesRepRef1 ? `, Ref1="${salesRepRef1}"` : ", Ref1 skipped"));
         } catch (err) {
-            console.error("❌ Job update failed:", err.message);
-
-            console.error("   🧾 DEBUG (job update request):\n" + safeJsonForLogs({
-                JobID: jobId,
-                Ref4: priorityValue,
-                Ref1: salesRepRef1
-            }));
-
-            if (err.response) {
-                console.error("   API Detail:", safeJsonForLogs(err.response.data));
-            }
-
+            logEvent("error", "tharstern_job_update_failed", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                jobId,
+                jobNo,
+                message: err.message,
+                status: err?.response?.status ?? null
+            });
             throw err;
         }
 
-        // -------------------------
-        // STAGE 3: Horizon + SORD writeback
-        // -------------------------
+        logEvent("info", "tharstern_job_update_success", {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            jobId,
+            jobNo,
+            priority: priorityValue,
+            salesRepRef1: salesRepRef1 || null
+        });
+
         if (!STAGES.horizon) {
-            console.log("⏭️  Stage skip: Horizon disabled (ENABLE_HORIZON != true).");
+            logEvent("info", "horizon_stage_skipped", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                jobNo
+            });
 
-            if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
-                const msg =
-                    `✅ Middleware SUCCESS\n` +
-                    `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
-                    `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
-                    `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
-                    `Customer: ${customerCode ?? "UNKNOWN"}\n` +
-                    `Title: ${jobTitle ?? "UNKNOWN"}\n` +
-                    `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
-                await sendTeamsText(msg);
-            }
-
-            return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+            const responsePayload = { estimateId, estimateRef, jobId, jobNo, horizonResult };
+            return respondSuccess({
+                responsePayload,
+                estimateRef,
+                jobNo,
+                customerCode,
+                jobTitle
+            });
         }
 
-        // Safety: Horizon requires a job
         if (!STAGES.job) {
             throw new Error("ENABLE_HORIZON is true but ENABLE_THARSTERN_JOB is false. Horizon stage requires a Tharstern job.");
         }
@@ -651,8 +946,6 @@ app.post('/gelato-webhook', async (req, res) => {
                 : `Tharstern JobNo: UNKNOWN`;
 
             const lineDescription = "Gelato placeholder line";
-
-            console.log(`📦 Horizon: Posting OPXML order (BuyersOrderNumber: ${buyersOrderNumber})...`);
 
             const deliveryInformation = [
                 "Created by Gelato middleware",
@@ -671,11 +964,21 @@ app.post('/gelato-webhook', async (req, res) => {
                 deliveryInformation
             });
 
-            // createHorizonOrderFromGelato also has its own ENABLE_HORIZON check,
-            // but we gate it above anyway. Still, handle the return shape safely:
             if (!horizonResult.enabled) {
-                console.log("ℹ️  Horizon disabled inside module (ENABLE_HORIZON != true). Skipping.");
-                return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+                logEvent("info", "horizon_stage_skipped_internal", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    jobNo
+                });
+
+                const responsePayload = { estimateId, estimateRef, jobId, jobNo, horizonResult };
+                return respondSuccess({
+                    responsePayload,
+                    estimateRef,
+                    jobNo,
+                    customerCode,
+                    jobTitle
+                });
             }
 
             if (horizonResult.status !== "created") {
@@ -689,81 +992,109 @@ app.post('/gelato-webhook', async (req, res) => {
 
             const sordRef = String(sordRefRaw).slice(0, 32);
 
-            console.log(`🔁 Tharstern writeback: setting CustomerRef1="${sordRef}" on JobID=${jobId}`);
-
             try {
                 notifyStage = "tharstern_writeback_sord";
 
                 await updateJobFields(authHeader, jobId, {
                     CustomerRef1: sordRef
                 });
-
-                console.log("✅ Tharstern job updated: CustomerRef1 set to SORD reference");
             } catch (err) {
-                console.error("❌ Failed to write SORD ref back to Tharstern (CustomerRef1):", err.message);
-
-                console.error(
-                    "   🧾 DEBUG (Tharstern job update request):\n" +
-                    safeJsonForLogs({
-                        JobID: jobId,
-                        CustomerRef1: sordRef
-                    })
-                );
-
-                if (err.response) {
-                    console.error("   API Detail:", safeJsonForLogs(err.response.data));
-                }
-
+                logEvent("error", "tharstern_sord_writeback_failed", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    jobId,
+                    jobNo,
+                    message: err.message,
+                    status: err?.response?.status ?? null
+                });
                 throw err;
             }
 
-            console.log(`✅ Horizon order created via OPXML. CustomerId: ${horizonResult.customerId}, MainAddressId: ${horizonResult.mainAddressId}`);
+            logEvent("info", "horizon_success", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                jobId,
+                jobNo,
+                sordRef: horizonResult.sordRef ?? null,
+                customerId: horizonResult.customerId ?? null,
+                mainAddressId: horizonResult.mainAddressId ?? null
+            });
         } catch (err) {
-            console.error("❌ Horizon OPXML error:", err.message);
+            logEvent("error", "horizon_failed", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                jobId,
+                jobNo,
+                message: err.message,
+                status: err?.response?.status ?? null
+            });
             throw err;
         }
 
-        // SUCCESS (all enabled stages completed)
-        if (envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) {
-            const msg =
-                `✅ Middleware SUCCESS\n` +
-                `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
-                `EstimateRef: ${estimateRef ?? "UNKNOWN"}\n` +
-                `JobNo: ${jobNo ?? "UNKNOWN"}\n` +
-                `Customer: ${customerCode ?? "UNKNOWN"}\n` +
-                `Title: ${jobTitle ?? "UNKNOWN"}\n` +
-                `Stages: estimate=${STAGES.estimate} job=${STAGES.job} horizon=${STAGES.horizon}`;
-            await sendTeamsText(msg);
-        }
-
-        // Full success response
-        return res.status(200).json({ estimateId, estimateRef, jobId, jobNo, horizonResult });
+        const responsePayload = { estimateId, estimateRef, jobId, jobNo, horizonResult };
+        return respondSuccess({
+            responsePayload,
+            estimateRef,
+            jobNo,
+            customerCode,
+            jobTitle
+        });
 
     } catch (error) {
-        console.error("❌ Error:", error.message);
-        if (error.response) {
-            console.error("   API Detail:", JSON.stringify(error.response.data, null, 2));
-        }
+        releaseInFlightRequest(idempotencyKey);
 
-        // Teams error alert (never throw from this)
+        logEvent("error", "webhook_failed", {
+            requestId,
+            idempotencyKey,
+            stage: notifyStage,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateRef: notifyEstimateRef ?? null,
+            jobNo: notifyJobNo ?? null,
+            durationMs: Date.now() - startedAtMs,
+            message: error.message,
+            status: error?.response?.status ?? null,
+            apiDetail: error?.response?.data || null
+        });
+
         const problems = extractTharsternProblems(error);
-
         const msg =
             `❌ Middleware ERROR\n` +
+            `RequestId: ${requestId}\n` +
             `Stage: ${notifyStage}\n` +
-            `EstimateNumber: ${req?.body?.estimateNumber ?? "UNKNOWN"}\n` +
+            `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
             `EstimateRef: ${notifyEstimateRef ?? "UNKNOWN"}\n` +
             `JobNo: ${notifyJobNo ?? "UNKNOWN"}\n` +
-            `Customer: ${(req?.body?.customer?.accountIdentifier) ?? "ORB001"}\n` +
-            `Title: ${req?.body?.jobName ?? "UNKNOWN"}\n` +
+            `Customer: ${payload?.customer?.accountIdentifier ?? "ORB001"}\n` +
+            `Title: ${payload?.jobName ?? "UNKNOWN"}\n` +
             `Error: ${error.message}\n` +
             (problems ? `Problems: ${problems}\n` : "");
 
         await sendTeamsText(msg);
 
-        res.status(500).send(error.message);
+        if (error instanceof ValidationError) {
+            return res.status(400).send(error.message);
+        }
+
+        return res.status(500).send(error.message);
     }
 });
+if (require.main === module) {
+    if (!envTrue("ENABLE_WEBHOOK_AUTH", false)) {
+        logEvent("warn", "webhook_auth_disabled", {
+            message: "Webhook authentication is disabled. Set ENABLE_WEBHOOK_AUTH=true in production."
+        });
+    }
+    loadData();
+    app.listen(PORT, () => console.log(`\nMiddleware running on http://localhost:${PORT}`));
+}
 
-loadData();
-app.listen(PORT, () => console.log(`\n🤖 Middleware running on http://localhost:${PORT}`));
+module.exports = {
+    app,
+    envTrue,
+    safeJsonForLogs,
+    maskSecretUrl,
+    verifyWebhookAuth,
+    buildIdempotencyKey,
+    buildEstimateNoteText,
+    resetIdempotencyStateForTests
+};

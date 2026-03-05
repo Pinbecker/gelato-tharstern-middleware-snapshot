@@ -4,6 +4,38 @@ const path = require('path');
 const CSV_FILE = path.join(__dirname, '../Reference_Data/PaperCSVs/Gelato_Tharstern_Paper.csv');
 const JSON_OUTPUT = path.join(__dirname, '../Mappings/PaperMap.json');
 
+function parseCsvLine(line) {
+    const cells = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        const next = line[i + 1];
+
+        if (ch === '"') {
+            if (inQuotes && next === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+            continue;
+        }
+
+        if (ch === ',' && !inQuotes) {
+            cells.push(current);
+            current = '';
+            continue;
+        }
+
+        current += ch;
+    }
+
+    cells.push(current);
+    return cells.map(value => value.trim());
+}
+
 function convert() {
     console.log(`Reading ${CSV_FILE}...`);
     
@@ -19,13 +51,12 @@ function convert() {
             const line = lines[i].trim();
             if (!line) continue;
 
-            // Split by comma
-            const cols = line.split(',');
+            const cols = parseCsvLine(line);
 
             if (cols.length >= 5) {
-                const gelatoDesc = cols[0].trim();
-                const supplier = cols[1].trim();
-                const tharsternCode2 = cols[4].trim();
+                const gelatoDesc = cols[0];
+                const supplier = cols[1];
+                const tharsternCode2 = cols[4];
 
                 if (gelatoDesc) {
                     // Structure the JSON with all requested fields
@@ -50,4 +81,11 @@ function convert() {
     }
 }
 
-convert();
+if (require.main === module) {
+    convert();
+}
+
+module.exports = {
+    convert,
+    parseCsvLine
+};
