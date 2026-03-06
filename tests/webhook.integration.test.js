@@ -93,9 +93,11 @@ function createReferenceData() {
   };
 }
 
-function mockAxiosForWebhookFlow() {
+function mockAxiosForWebhookFlow(options = {}) {
+  const { sequentialEstimates = false } = options;
   const originalGet = axios.get;
   const originalPost = axios.post;
+  let estimateCounter = 1000;
 
   axios.get = async (url) => {
     if (String(url).includes("/api/authentication/GenerateAPIToken")) {
@@ -106,6 +108,20 @@ function mockAxiosForWebhookFlow() {
 
   axios.post = async (url) => {
     if (String(url).includes("/api/estrequest")) {
+      if (sequentialEstimates) {
+        estimateCounter += 1;
+        const estimateId = estimateCounter;
+        return {
+          data: {
+            Details: {
+              Estimate: {
+                ID: estimateId,
+                EstimateRef: `EST-${estimateId}`
+              }
+            }
+          }
+        };
+      }
       return {
         data: {
           Details: {
@@ -272,6 +288,121 @@ test("idempotency returns duplicate marker on replayed payload", async () => {
         const secondBody = await second.json();
         assert.equal(secondBody.duplicate, true);
         assert.equal(typeof secondBody.idempotencyKey, "string");
+      } finally {
+        await stopHttp(server);
+        restoreAxios();
+      }
+    }
+  );
+});
+
+test("concurrent identical webhooks trigger idempotency protection", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const restoreAxios = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const responses = await Promise.all(
+          Array.from({ length: 4 }, () =>
+            fetch(`${baseUrl}/gelato-webhook`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            })
+          )
+        );
+
+        for (const response of responses) {
+          assert.equal(response.status, 200);
+        }
+
+        const bodies = await Promise.all(responses.map((response) => response.json()));
+
+        const realResults = bodies.filter(
+          (body) => body.duplicate !== true && body.status !== "duplicate_in_progress"
+        );
+        const duplicateHandled = bodies.filter(
+          (body) => body.duplicate === true || body.status === "duplicate_in_progress"
+        );
+
+        assert.equal(realResults.length, 1);
+        assert.equal(duplicateHandled.length, 3);
+        assert.equal(typeof realResults[0].estimateId, "number");
+      } finally {
+        await stopHttp(server);
+        restoreAxios();
+      }
+    }
+  );
+});
+
+test("concurrent different webhooks all succeed", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const restoreAxios = mockAxiosForWebhookFlow({ sequentialEstimates: true });
+      const serverModule = loadServerFresh();
+      serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const payloads = Array.from({ length: 4 }, (_unused, index) => {
+          const payload = createValidPayload();
+          payload.estimateNumber = `EST-CONCURRENT-${index + 1}`;
+          payload.jobName = `Concurrent integration test ${index + 1}`;
+          return payload;
+        });
+
+        const responses = await Promise.all(
+          payloads.map((payload) =>
+            fetch(`${baseUrl}/gelato-webhook`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            })
+          )
+        );
+
+        for (const response of responses) {
+          assert.equal(response.status, 200);
+        }
+
+        const bodies = await Promise.all(responses.map((response) => response.json()));
+        const estimateIds = new Set();
+
+        for (const body of bodies) {
+          assert.equal(body.duplicate, undefined);
+          assert.equal(body.jobId, null);
+          assert.equal(body.jobNo, null);
+          assert.equal(typeof body.estimateId, "number");
+          assert.match(body.estimateRef, /^EST-\d+$/);
+          estimateIds.add(body.estimateId);
+        }
+
+        assert.equal(estimateIds.size, payloads.length);
       } finally {
         await stopHttp(server);
         restoreAxios();
