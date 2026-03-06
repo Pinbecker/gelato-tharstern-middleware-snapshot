@@ -1,45 +1,45 @@
 {
   "schemaVersion": "v1",
-  "jobId": "53fa6dc5-7135-43b7-bfc6-719411c9c7bb",
-  "attemptId": "fd654205-92bf-4ba8-8e83-7eb3a323fe5e",
-  "quoteId": "9f59de02-b5fb-4522-a13b-ad9ec0c7ef93",
-  "jobName": "Wire-O Bound Book-estimation",
-  "estimateNumber": 522,
+  "jobId": "14db696a-e824-4c8e-ad25-a2bbc4aa8159",
+  "attemptId": "569cefa6-6cb2-4539-bf91-5a936717a64a",
+  "quoteId": "943763bc-8c07-445f-88c7-bb5fea79ffff",
+  "jobName": "Langshott Manor 4pp A5 Wedding Price List Est Estimate 65382 LP Test",
+  "estimateNumber": 539,
   "estimate": [
     {
-      "estimateId": "e99745a1-b219-45cd-ac7c-d95292b8c142",
-      "status": "temporary",
-      "quantity": 50,
+      "estimateId": "0941a77a-5136-45f2-8415-a5a84d3735ff",
+      "status": "draft",
+      "quantity": 250,
       "pricing": {
-        "price": 445.01,
-        "totalPrice": 445.01,
+        "price": 92.32,
+        "totalPrice": 92.32,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "wire-o-bound-book",
+          "productSku": "folded-leaflets",
           "attributes": [
+            {
+              "key": "finishedSize",
+              "value": "A5"
+            },
             {
               "key": "finishedSizeOrientation",
               "value": "Portrait"
             },
             {
-              "key": "finishedSize",
-              "value": "A4"
-            },
-            {
               "key": "finishedWidth",
-              "value": 210
+              "value": 148
             },
             {
               "key": "finishedHeight",
-              "value": 297
+              "value": 210
             },
             {
               "key": "gutterGrindOff",
-              "value": 3
+              "value": 0
             },
             {
               "key": "extraGrip",
@@ -67,15 +67,15 @@
             },
             {
               "key": "productName",
-              "value": "Wire-O Bound Book"
+              "value": "Folded Leaflets"
             },
             {
               "key": "totalWeight",
-              "value": 18.09
+              "value": 3.89
             },
             {
               "key": "spineWidth",
-              "value": 4.680000000000001
+              "value": 0
             },
             {
               "key": "model",
@@ -97,6 +97,10 @@
               "productSku": "inner",
               "attributes": [
                 {
+                  "key": "pageCount",
+                  "value": "4 panel (Half fold)"
+                },
+                {
                   "key": "laminationCoverage",
                   "value": "N/A"
                 },
@@ -105,16 +109,12 @@
                   "value": "4/4"
                 },
                 {
-                  "key": "pageCount",
-                  "value": "80"
-                },
-                {
                   "key": "bleed",
                   "value": 3
                 },
                 {
                   "key": "sheetCount",
-                  "value": 1840
+                  "value": 153
                 }
               ],
               "productionSteps": [
@@ -134,15 +134,15 @@
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-130-450x320"
+                      "value": "uncoated-250-450x320"
                     },
                     {
                       "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "Uncoated"
                     },
                     {
                       "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    SRA3    130G/SM"
+                      "value": "Coral Digital    SRA3    250G/SM"
                     },
                     {
                       "key": "substrateWidth",
@@ -154,145 +154,15 @@
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 130
+                      "value": 250
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.117
+                      "value": 0.287
                     },
                     {
                       "key": "price",
-                      "value": 48.2264
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Guillotine 1",
-                  "machineType": "cut",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 7
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Horizon AFC-566AKT (Short Run Only)",
-                  "machineType": "fold",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 0
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
-                  "machineType": "print",
-                  "attributes": [
-                    {
-                      "key": "pressHours",
-                      "value": 1.1405074626865672
-                    },
-                    {
-                      "key": "price",
-                      "value": 178.35029253731344
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                }
-              ]
-            },
-            {
-              "productSku": "cover",
-              "attributes": [
-                {
-                  "key": "bindingEdge",
-                  "value": "Long Edge"
-                },
-                {
-                  "key": "pageCount",
-                  "value": "4"
-                },
-                {
-                  "key": "spotFinish",
-                  "value": "None"
-                },
-                {
-                  "key": "lamination",
-                  "value": "None"
-                },
-                {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
-                },
-                {
-                  "key": "color",
-                  "value": "4/4"
-                },
-                {
-                  "key": "bleed",
-                  "value": 3
-                },
-                {
-                  "key": "sheetCount",
-                  "value": 41
-                }
-              ],
-              "productionSteps": [
-                {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
-                  "machineType": "prepress",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
-                  "machineType": "substrate",
-                  "attributes": [
-                    {
-                      "key": "substrateSKU",
-                      "value": "silk-300-660x330"
-                    },
-                    {
-                      "key": "substrateCoat",
-                      "value": "Silk"
-                    },
-                    {
-                      "key": "substrateName",
-                      "value": "UPM Digi Finesse Premium Silk    330mm x 660mm    300G/SM"
-                    },
-                    {
-                      "key": "substrateWidth",
-                      "value": 660
-                    },
-                    {
-                      "key": "substrateHeight",
-                      "value": 330
-                    },
-                    {
-                      "key": "substrateWeight",
-                      "value": 300
-                    },
-                    {
-                      "key": "substrateThickness",
-                      "value": 0.306
-                    },
-                    {
-                      "key": "price",
-                      "value": 3.83104
+                      "value": 10.062809999999999
                     }
                   ]
                 },
@@ -310,12 +180,12 @@
                   ]
                 },
                 {
-                  "machineName": "Cylinder",
-                  "machineType": "crease",
+                  "machineName": "Duplofold DC-446",
+                  "machineType": "fold",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 0
+                      "value": 3.8544
                     }
                   ],
                   "tags": [
@@ -323,16 +193,29 @@
                   ]
                 },
                 {
-                  "machineName": "Xeorx Iridesse (LARGE SHEET SIZE)",
+                  "machineName": "Duplofold DC-446",
+                  "machineType": "crease",
+                  "attributes": [
+                    {
+                      "key": "price",
+                      "value": 10.40375
+                    }
+                  ],
+                  "tags": [
+                    "digital"
+                  ]
+                },
+                {
+                  "machineName": "Xerox Iridesse",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.11965217391304347
+                      "value": 0.13334328358208955
                     },
                     {
                       "key": "price",
-                      "value": 10.145751739130436
+                      "value": 17.37171671641791
                     }
                   ],
                   "tags": [
@@ -347,12 +230,17 @@
     }
   ],
   "customer": {
-    "name": "Daniel Coakes",
-    "email": "dcoakes@tbsg.co.uk"
+    "id": "0d569ba5-edc3-4b2e-9459-3dab4b932b50",
+    "name": "The Alexander Hotel Collection",
+    "customerReferenceId": "uto001",
+    "currency": "GBP",
+    "accountIdentifier": "UTO001",
+    "defaultVatRate": 20,
+    "paymentTerms": 30
   },
   "createdBy": {
-    "name": "Daniel Coakes",
-    "email": "dcoakes@tbsg.co.uk"
+    "name": "Lorraine Phillips",
+    "email": "lphillips@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
@@ -369,24 +257,24 @@
             "productSku": "shipment-packages",
             "attributes": [
               {
-                "key": "packagingType",
-                "value": "12x9x6"
-              },
-              {
-                "key": "delivery-packageQuantity",
-                "value": 3
-              },
-              {
                 "key": "delivery-package",
-                "value": "12x9x6"
+                "value": "12x9x3"
               },
               {
                 "key": "itemsPerPackage",
-                "value": 24
+                "value": 310
               },
               {
                 "key": "delivery-quantity",
-                "value": 3
+                "value": 1
+              },
+              {
+                "key": "packagingType",
+                "value": "12x9x3"
+              },
+              {
+                "key": "delivery-packageQuantity",
+                "value": 1
               }
             ]
           }
@@ -405,16 +293,16 @@
     },
     {
       "key": "artwork-information",
-      "value": "gfdshfd"
+      "value": "test artwork"
     },
     {
       "key": "internal-instructions",
-      "value": ""
+      "value": "And here"
     },
     {
       "key": "notes-for-customer",
-      "value": ""
+      "value": "Notes Here"
     }
   ],
-  "created": "2026-03-03T14:18:27.972393Z"
+  "created": "2026-03-05T12:53:50.011433Z"
 }

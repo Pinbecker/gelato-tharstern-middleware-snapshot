@@ -4,14 +4,7 @@
 const axios = require("axios");
 const querystring = require("querystring");
 
-/**
- * Horizon OPXML integration:
- * - V1: GetTraderByCode/{code} (returns JSON as STRING sometimes)
- * - V2: CustomerAddresses?customerId=... (responseData array)
- * - Select mainAddress=true for invoice + delivery
- * - Build OPXML with one dummy product line
- * - POST OPXML to V1 endpoint expecting HTTP 204
- */
+// Horizon OPXML integration used by the middleware.
 
 function requireEnv(name) {
   const v = process.env[name];
@@ -54,7 +47,7 @@ function buildAddressXml(addr, countryCode) {
   <City>${town}</City>
   <State>${county}</State>
   <PostCode>${postcode}</PostCode>
-  <Country Code="Country Code">${xmlEscape(countryCode)}</Country>
+  <Country Code="${xmlEscape(countryCode)}">${xmlEscape(countryCode)}</Country>
 </Address>`.trim();
 }
 
@@ -69,8 +62,11 @@ async function getTraderByCodeV1(baseUrl, headers, traderCode) {
   if (typeof data === "string") {
     try {
       obj = JSON.parse(data);
-    } catch (e) {
-      throw new Error(`Failed to parse V1 trader response as JSON string. First 200 chars: ${String(data).slice(0, 200)}`);
+    } catch (err) {
+      throw new Error(
+        `Failed to parse V1 trader response as JSON string. First 200 chars: ${String(data).slice(0, 200)}`,
+        { cause: err }
+      );
     }
   }
 
@@ -92,7 +88,6 @@ async function getTraderByCodeV1(baseUrl, headers, traderCode) {
 }
 
 async function getCustomerAddressesV2(baseUrl, headers, customerId) {
-  // limit must be 1..100 (you proved 100 works)
   const url = `${baseUrl}/api/v2/CustomerAddresses?customerId=${encodeURIComponent(customerId)}&limit=100&offset=0&version=v2`;
   const resp = await axios.get(url, { headers });
   const data = resp.data;
@@ -114,7 +109,7 @@ async function findOrderByCustomerReferenceV2(baseUrl, headers, { customerRefere
   const list = Array.isArray(data?.responseData) ? data.responseData : [];
   if (list.length < 1) return null;
 
-  return list[0]; // should contain .reference (SORD...) and .id
+  return list[0];
 }
 
 function selectMainAddress(addresses) {
@@ -176,7 +171,7 @@ function buildOpxml({
       <Party>${xmlEscape(deliveryParty)}</Party>
       ${deliveryAddressXml}
     </DeliverTo>
-        <DeliveryInformation>${xmlEscape(deliveryInformation)}</DeliveryInformation>
+    <DeliveryInformation>${xmlEscape(deliveryInformation)}</DeliveryInformation>
   </Delivery>
 
   <OrderLine>
@@ -202,12 +197,10 @@ function buildOpxml({
 async function postOpxmlV1(baseUrl, headers, opxml) {
   const url = `${baseUrl}/api/OPXMLOrder/PostOPXMLOrder?version=v1`;
 
-  // OPXML endpoint expects url-encoded xml inside JSON property urlEncodedOrderXml
   const encoded = querystring.escape(opxml);
 
   const body = { urlEncodedOrderXml: encoded };
 
-  // Need to treat 204 as success with no response body
   const resp = await axios.post(url, body, {
     headers: { ...headers, "Content-Type": "application/json" },
     validateStatus: status => status >= 200 && status < 600
@@ -234,14 +227,14 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
 
   const headers = basicAuthHeader(user, pass);
 
-  // 1) Resolve trader code -> customerId + name (V1)
+  // Resolve trader code to customer identity details.
   const trader = await getTraderByCodeV1(baseUrl, headers, traderCode);
 
-  // 2) Addresses (V2) -> pick mainAddress
+  // Load customer addresses and prefer the configured main address.
   const addresses = await getCustomerAddressesV2(baseUrl, headers, trader.id);
   let main = selectMainAddress(addresses);
 
-  // 3) Fallback to trader's V1 address if no addresses returned
+  // Fallback to V1 trader address when V2 has no entries.
   if (!main) {
     main = {
       id: trader.id,
@@ -276,10 +269,9 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
     countryCode
   });
 
-  // 4) Post OPXML (V1)
   await postOpxmlV1(baseUrl, headers, opxml);
 
-  // 5) Deterministic lookup: find the created order by customerReference (BuyersOrderNumber)
+  // Resolve the created order reference from customerReference.
   const found = await findOrderByCustomerReferenceV2(baseUrl, headers, {
     customerReference: buyersOrderNumber,
     customerId: trader.id
