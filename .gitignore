@@ -5,6 +5,7 @@ npm-debug.log*
 # --- Secrets and Environment ---
 .env
 .env.*
+!.env.example
 
 # --- Tharstern Reference Data ---
 # We ignore the giant MIS export, but keep the folder structure

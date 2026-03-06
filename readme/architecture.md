@@ -1,0 +1,73 @@
+# Architecture and Behavior
+
+## Service Summary
+
+The middleware exposes one webhook endpoint:
+
+- `POST /gelato-webhook`
+
+It receives a Gelato payload, maps it to Tharstern, and optionally extends the flow into Horizon.
+
+## High-Level Flow
+
+1. Receive webhook.
+2. Optionally authenticate webhook (token or HMAC).
+3. Optionally enforce idempotency (in-memory cache).
+4. Validate payload and map first estimate/product.
+5. Create Tharstern estimate.
+6. Optionally add estimate note from metadata.
+7. Optionally create/update Tharstern job.
+8. Optionally create Horizon OPXML order and write back SORD to Tharstern.
+9. Return JSON response.
+10. Optionally send Teams alerts.
+
+## Runtime Modes
+
+- Estimate only
+- Estimate + job
+- Estimate + job + Horizon
+
+Controlled by:
+
+- `ENABLE_THARSTERN_ESTIMATE`
+- `ENABLE_THARSTERN_JOB`
+- `ENABLE_HORIZON`
+
+## Request Notes
+
+The current implementation processes:
+
+- `payload.estimate[0]`
+- `payload.estimate[0].products[0]`
+
+If `customer.accountIdentifier` is missing, it falls back to `ORB001`.
+
+## Response Notes
+
+Typical success response includes:
+
+- `estimateId`, `estimateRef`
+- `jobId`, `jobNo` (null when job stage is disabled)
+- `horizonResult` (skipped or created details)
+
+When idempotency is enabled:
+
+- completed duplicate -> returns cached payload plus `duplicate: true`
+- in-flight duplicate -> returns `status: "duplicate_in_progress"`
+
+## Security Model
+
+Webhook auth supports:
+
+- disabled mode (`ENABLE_WEBHOOK_AUTH=false`)
+- token mode (`WEBHOOK_AUTH_TOKEN`)
+- HMAC mode (`WEBHOOK_HMAC_SECRET`)
+
+If auth is enabled but no secret/token is configured, requests fail.
+
+## Known Technical Constraints
+
+- Idempotency is in-memory only (lost on restart, not shared across replicas).
+- Mappings and paper data are loaded at startup only.
+- No dedicated health endpoint at present.
+- External processing is synchronous inside the webhook request lifecycle.
