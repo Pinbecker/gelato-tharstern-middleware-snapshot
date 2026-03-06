@@ -38,12 +38,26 @@ function setReferenceDataForTests(data = {}) {
 const IDEMPOTENCY_TTL_MS = Number(process.env.IDEMPOTENCY_TTL_MS || (6 * 60 * 60 * 1000));
 const LOG_LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const LOG_LEVEL = String(process.env.LOG_LEVEL || "info").toLowerCase();
+const THARSTERN_TIMEOUT_MS = Number(process.env.THARSTERN_TIMEOUT_MS) > 0
+    ? Number(process.env.THARSTERN_TIMEOUT_MS)
+    : 15000;
+const ALERT_TIMEOUT_MS = Number(process.env.ALERT_TIMEOUT_MS) > 0
+    ? Number(process.env.ALERT_TIMEOUT_MS)
+    : 5000;
 
 
 function envTrue(name, defaultValue = false) {
     const raw = process.env[name];
     if (raw === undefined || raw === null || raw === "") return defaultValue;
     return String(raw).trim().toLowerCase() === "true";
+}
+
+function isAxiosTimeoutError(err) {
+    return err?.code === "ECONNABORTED";
+}
+
+function buildTimeoutMessage(target, timeoutMs) {
+    return `[Timeout] ${target} timed out after ${timeoutMs}ms`;
 }
 
 const STAGES = {
@@ -330,15 +344,19 @@ async function sendTeamsText(text) {
         await axios.post(
             url,
             { text },
-            { headers: { "Content-Type": "application/json" }, timeout: 10000 }
+            { headers: { "Content-Type": "application/json" }, timeout: ALERT_TIMEOUT_MS }
         );
     } catch (err) {
         const status = err?.response?.status;
         const data = err?.response?.data ? safeJsonForLogs(err.response.data, 2000) : "";
+        const message = isAxiosTimeoutError(err)
+            ? buildTimeoutMessage("Teams alert delivery", ALERT_TIMEOUT_MS)
+            : err.message;
         logEvent("warn", "teams_alert_failed", {
             status: status ?? "n/a",
             url: maskSecretUrl(url),
-            message: err.message,
+            timeoutMs: isAxiosTimeoutError(err) ? ALERT_TIMEOUT_MS : null,
+            message,
             detail: data || null
         });
     }
@@ -395,7 +413,7 @@ async function postEstimateNoteToTharstern({ authHeader, estimateId, noteText })
     const res = await axios.post(
         `${THARSTERN_URL}/api/notes`,
         payload,
-        { headers: tharsternHeaders(authHeader) }
+        { headers: tharsternHeaders(authHeader), timeout: THARSTERN_TIMEOUT_MS }
     );
 
     return res.data;
@@ -409,10 +427,19 @@ async function getTharsternToken() {
                 email: process.env.THARSTERN_EMAIL, 
                 password: process.env.THARSTERN_PASSWORD, 
                 applicationId: process.env.THARSTERN_APPID 
-            }
+            },
+            timeout: THARSTERN_TIMEOUT_MS
         });
         return `Basic ${Buffer.from(res.data.Details.Token).toString('base64')}`;
     } catch (err) {
+        if (isAxiosTimeoutError(err)) {
+            const timeoutMessage = buildTimeoutMessage("Tharstern token request", THARSTERN_TIMEOUT_MS);
+            logEvent("error", "tharstern_auth_timeout", {
+                timeoutMs: THARSTERN_TIMEOUT_MS,
+                message: timeoutMessage
+            });
+            throw new Error(timeoutMessage, { cause: err });
+        }
         throw new Error("Auth Error: " + err.message, { cause: err });
     }
 }
@@ -422,7 +449,8 @@ async function createJobFromEstimate(authHeader, estimateId) {
     const url = `${THARSTERN_URL}/api/job/createfromestimate?jobDetailLevel=Basic`;
 
     return axios.post(url, body, {
-        headers: tharsternHeaders(authHeader)
+        headers: tharsternHeaders(authHeader),
+        timeout: THARSTERN_TIMEOUT_MS
     });
 }
 
@@ -441,7 +469,8 @@ async function updateJobFields(authHeader, jobId, fieldsToUpdate) {
     const url = `${THARSTERN_URL}/api/job/update`;
 
     return axios.post(url, body, {
-        headers: tharsternHeaders(authHeader)
+        headers: tharsternHeaders(authHeader),
+        timeout: THARSTERN_TIMEOUT_MS
     });
 }
 
@@ -769,14 +798,17 @@ app.post('/gelato-webhook', async (req, res) => {
             apiResponse = await axios.post(
                 `${THARSTERN_URL}/api/estrequest`,
                 tharsternPayload,
-                { headers: tharsternHeaders(authHeader) }
+                { headers: tharsternHeaders(authHeader), timeout: THARSTERN_TIMEOUT_MS }
             );
         } catch (err) {
+            const errorMessage = isAxiosTimeoutError(err)
+                ? buildTimeoutMessage("Tharstern estimate creation", THARSTERN_TIMEOUT_MS)
+                : err.message;
             logEvent("error", "tharstern_estimate_failed", {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 durationMs: Date.now() - estimateStart,
-                message: err.message,
+                message: errorMessage,
                 status: err?.response?.status ?? null
             });
             if (envTrue("LOG_VERBOSE_PAYLOADS", false)) {
@@ -815,11 +847,14 @@ app.post('/gelato-webhook', async (req, res) => {
                     estimateId
                 });
             } catch (err) {
+                const errorMessage = isAxiosTimeoutError(err)
+                    ? buildTimeoutMessage("Tharstern estimate note creation", THARSTERN_TIMEOUT_MS)
+                    : err.message;
                 logEvent("error", "tharstern_estimate_note_failed", {
                     requestId,
                     estimateNumber: payload?.estimateNumber ?? null,
                     estimateId,
-                    message: err.message,
+                    message: errorMessage,
                     status: err?.response?.status ?? null
                 });
                 throw err;
@@ -858,12 +893,15 @@ app.post('/gelato-webhook', async (req, res) => {
             notifyStage = "tharstern_job_create";
             jobResponse = await createJobFromEstimate(authHeader, estimateId);
         } catch (err) {
+            const errorMessage = isAxiosTimeoutError(err)
+                ? buildTimeoutMessage("Tharstern job creation", THARSTERN_TIMEOUT_MS)
+                : err.message;
             logEvent("error", "tharstern_job_create_failed", {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 estimateId,
                 durationMs: Date.now() - jobCreateStart,
-                message: err.message,
+                message: errorMessage,
                 status: err?.response?.status ?? null
             });
             throw err;
@@ -898,12 +936,15 @@ app.post('/gelato-webhook', async (req, res) => {
                 Ref1: salesRepRef1
             });
         } catch (err) {
+            const errorMessage = isAxiosTimeoutError(err)
+                ? buildTimeoutMessage("Tharstern job update", THARSTERN_TIMEOUT_MS)
+                : err.message;
             logEvent("error", "tharstern_job_update_failed", {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 jobId,
                 jobNo,
-                message: err.message,
+                message: errorMessage,
                 status: err?.response?.status ?? null
             });
             throw err;
@@ -1000,12 +1041,15 @@ app.post('/gelato-webhook', async (req, res) => {
                     CustomerRef1: sordRef
                 });
             } catch (err) {
+                const errorMessage = isAxiosTimeoutError(err)
+                    ? buildTimeoutMessage("Tharstern SORD write-back", THARSTERN_TIMEOUT_MS)
+                    : err.message;
                 logEvent("error", "tharstern_sord_writeback_failed", {
                     requestId,
                     estimateNumber: payload?.estimateNumber ?? null,
                     jobId,
                     jobNo,
-                    message: err.message,
+                    message: errorMessage,
                     status: err?.response?.status ?? null
                 });
                 throw err;

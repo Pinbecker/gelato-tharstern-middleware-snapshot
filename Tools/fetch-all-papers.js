@@ -6,6 +6,17 @@ require("dotenv").config({ path: path.join(__dirname, "../.env") });
 const BASE_URL = process.env.THARSTERN_BASEURL;
 const OUTPUT_FILE = path.join(__dirname, "../Reference_Data/Papers.json");
 const PAGE_SIZE = 200;
+const THARSTERN_TIMEOUT_MS = Number(process.env.THARSTERN_TIMEOUT_MS) > 0
+  ? Number(process.env.THARSTERN_TIMEOUT_MS)
+  : 15000;
+
+function isAxiosTimeoutError(err) {
+  return err?.code === "ECONNABORTED";
+}
+
+function buildTimeoutMessage(target, timeoutMs) {
+  return `[Timeout] ${target} timed out after ${timeoutMs}ms`;
+}
 
 function ensureConfig() {
   if (!BASE_URL) {
@@ -21,9 +32,13 @@ async function getTharsternToken() {
         password: process.env.THARSTERN_PASSWORD,
         applicationId: process.env.THARSTERN_APPID,
       },
+      timeout: THARSTERN_TIMEOUT_MS,
     });
     return `Basic ${Buffer.from(res.data.Details.Token).toString("base64")}`;
   } catch (err) {
+    if (isAxiosTimeoutError(err)) {
+      throw new Error(buildTimeoutMessage("Tharstern token request", THARSTERN_TIMEOUT_MS), { cause: err });
+    }
     throw new Error(`Authentication failed: ${err.message}`, { cause: err });
   }
 }
@@ -37,7 +52,7 @@ async function fetchAllPapers() {
     const headers = { Authorization: authHeader, "Content-Type": "application/json" };
 
     const initialUrl = `${BASE_URL}/api/products?paging_startIndex=0&paging_numberOfRecords=1&types=PrintableFlat&types=Printable_Reel`;
-    const initialRes = await axios.get(initialUrl, { headers });
+    const initialRes = await axios.get(initialUrl, { headers, timeout: THARSTERN_TIMEOUT_MS });
     const totalItems = initialRes.data.Details.TotalItemCount;
 
     if (!totalItems) {
@@ -58,12 +73,15 @@ async function fetchAllPapers() {
       process.stdout.write(`   Fetching page ${page} (${from}-${to})... `);
 
       try {
-        const response = await axios.get(url, { headers });
+        const response = await axios.get(url, { headers, timeout: THARSTERN_TIMEOUT_MS });
         const items = response.data.Details?.Items || [];
         allPapers = allPapers.concat(items);
         console.log(`OK (Collected: ${allPapers.length})`);
       } catch (err) {
-        console.log(`FAILED: ${err.message}`);
+        const message = isAxiosTimeoutError(err)
+          ? buildTimeoutMessage("Tharstern paper page fetch", THARSTERN_TIMEOUT_MS)
+          : err.message;
+        console.log(`FAILED: ${message}`);
       }
     }
 

@@ -3,8 +3,19 @@
 
 const axios = require("axios");
 const querystring = require("querystring");
+const HORIZON_TIMEOUT_MS = Number(process.env.HORIZON_TIMEOUT_MS) > 0
+  ? Number(process.env.HORIZON_TIMEOUT_MS)
+  : 15000;
 
 // Horizon OPXML integration used by the middleware.
+
+function isAxiosTimeoutError(err) {
+  return err?.code === "ECONNABORTED";
+}
+
+function buildTimeoutMessage(target, timeoutMs) {
+  return `[Timeout] ${target} timed out after ${timeoutMs}ms`;
+}
 
 function requireEnv(name) {
   const v = process.env[name];
@@ -53,7 +64,15 @@ function buildAddressXml(addr, countryCode) {
 
 async function getTraderByCodeV1(baseUrl, headers, traderCode) {
   const url = `${baseUrl}/api/Trader/GetTraderByCode/${encodeURIComponent(traderCode)}?version=v1`;
-  const resp = await axios.get(url, { headers });
+  let resp;
+  try {
+    resp = await axios.get(url, { headers, timeout: HORIZON_TIMEOUT_MS });
+  } catch (err) {
+    if (isAxiosTimeoutError(err)) {
+      throw new Error(buildTimeoutMessage("Horizon trader lookup", HORIZON_TIMEOUT_MS), { cause: err });
+    }
+    throw err;
+  }
 
   // Horizon V1 sometimes returns JSON as a string.
   const data = resp.data;
@@ -89,7 +108,15 @@ async function getTraderByCodeV1(baseUrl, headers, traderCode) {
 
 async function getCustomerAddressesV2(baseUrl, headers, customerId) {
   const url = `${baseUrl}/api/v2/CustomerAddresses?customerId=${encodeURIComponent(customerId)}&limit=100&offset=0&version=v2`;
-  const resp = await axios.get(url, { headers });
+  let resp;
+  try {
+    resp = await axios.get(url, { headers, timeout: HORIZON_TIMEOUT_MS });
+  } catch (err) {
+    if (isAxiosTimeoutError(err)) {
+      throw new Error(buildTimeoutMessage("Horizon customer address lookup", HORIZON_TIMEOUT_MS), { cause: err });
+    }
+    throw err;
+  }
   const data = resp.data;
 
   const list = Array.isArray(data?.responseData) ? data.responseData : [];
@@ -103,7 +130,15 @@ async function findOrderByCustomerReferenceV2(baseUrl, headers, { customerRefere
     (customerId ? `&customerId=${encodeURIComponent(customerId)}` : "") +
     `&limit=1&offset=0&version=v2`;
 
-  const resp = await axios.get(url, { headers });
+  let resp;
+  try {
+    resp = await axios.get(url, { headers, timeout: HORIZON_TIMEOUT_MS });
+  } catch (err) {
+    if (isAxiosTimeoutError(err)) {
+      throw new Error(buildTimeoutMessage("Horizon order lookup", HORIZON_TIMEOUT_MS), { cause: err });
+    }
+    throw err;
+  }
   const data = resp.data;
 
   const list = Array.isArray(data?.responseData) ? data.responseData : [];
@@ -201,10 +236,19 @@ async function postOpxmlV1(baseUrl, headers, opxml) {
 
   const body = { urlEncodedOrderXml: encoded };
 
-  const resp = await axios.post(url, body, {
-    headers: { ...headers, "Content-Type": "application/json" },
-    validateStatus: status => status >= 200 && status < 600
-  });
+  let resp;
+  try {
+    resp = await axios.post(url, body, {
+      headers: { ...headers, "Content-Type": "application/json" },
+      timeout: HORIZON_TIMEOUT_MS,
+      validateStatus: status => status >= 200 && status < 600
+    });
+  } catch (err) {
+    if (isAxiosTimeoutError(err)) {
+      throw new Error(buildTimeoutMessage("Horizon OPXML order post", HORIZON_TIMEOUT_MS), { cause: err });
+    }
+    throw err;
+  }
 
   if (resp.status !== 204) {
     const detail = resp.data ? JSON.stringify(resp.data).slice(0, 2000) : "";

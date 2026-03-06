@@ -4,6 +4,13 @@ const axios = require("axios");
 
 const URL = "http://localhost:3100/gelato-webhook";
 const PAYLOAD_FILE = path.join(__dirname, "../Payload-Test.json");
+const ALERT_TIMEOUT_MS = Number(process.env.ALERT_TIMEOUT_MS) > 0
+  ? Number(process.env.ALERT_TIMEOUT_MS)
+  : 35000;
+
+function isAxiosTimeoutError(err) {
+  return err?.code === "ECONNABORTED";
+}
 
 async function triggerTest() {
   console.log(`Reading payload from ${PAYLOAD_FILE}...`);
@@ -21,6 +28,7 @@ async function triggerTest() {
 
     const response = await axios.post(URL, jsonPayload, {
       headers: { "Content-Type": "application/json" },
+      timeout: ALERT_TIMEOUT_MS,
     });
 
     console.log("Success.");
@@ -33,6 +41,9 @@ async function triggerTest() {
     }
   } catch (err) {
     console.error("Request failed.");
+    if (isAxiosTimeoutError(err)) {
+      console.log(`[Timeout] Webhook test request timed out after ${ALERT_TIMEOUT_MS}ms`);
+    }
     if (err.response) {
       console.log("   Server response:", JSON.stringify(err.response.data, null, 2));
     } else {
