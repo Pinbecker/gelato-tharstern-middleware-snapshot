@@ -55,6 +55,7 @@ When idempotency is enabled:
 - completed duplicate -> returns stored success payload plus `duplicate: true`
 - in-flight duplicate -> returns HTTP `409` with `code: "IDEMPOTENCY_IN_PROGRESS"` and `Retry-After`
 - retry after partial failure -> resumes from persisted stage checkpoints
+- failed requests are classified as retryable or terminal: correctable business-input validation failures are retryable, auth/security failures are terminal
 
 When Horizon is enabled:
 

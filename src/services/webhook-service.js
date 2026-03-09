@@ -387,8 +387,21 @@ class ValidationError extends Error {
     constructor(message, details = {}) {
         super(message);
         this.name = "ValidationError";
+        this.code = details.code || "VALIDATION_ERROR";
         this.details = details;
     }
+}
+
+const RETRYABLE_VALIDATION_CODES = new Set([
+    "CUSTOMER_ACCOUNT_IDENTIFIER_MISSING",
+    "PART_MAPPING_MISSING"
+]);
+
+function isRetryableFailure(error) {
+    if (error instanceof ValidationError) {
+        return RETRYABLE_VALIDATION_CODES.has(error.code);
+    }
+    return true;
 }
 function findPaperCode(gelatoString) {
     return referenceData.findPaperCode(gelatoString, logEvent);
@@ -498,7 +511,43 @@ async function handleGelatoWebhook(req, res) {
                 requestId,
                 reason: authResult.reason
             });
-            return res.status(authResult.status || 401).json({ error: "Unauthorized webhook request" });
+            const authStatus = authResult.status || 401;
+            const authBody = { error: "Unauthorized webhook request" };
+
+            if (isIdempotencyEnabled()) {
+                idempotencyKey = buildIdempotencyKey(payload);
+                if (idempotencyKey) {
+                    const lease = await acquireIdempotencyLease({ idempotencyKey, requestId });
+                    if (
+                        lease.type === "replay_failure" &&
+                        lease.record?.finalResponseBody?.error === "Unauthorized webhook request"
+                    ) {
+                        const replayStatus = lease.record?.finalStatusCode || authStatus;
+                        const replayBody = lease.record?.finalResponseBody || authBody;
+                        return res.status(replayStatus).json({
+                            ...replayBody,
+                            duplicate: true,
+                            idempotencyKey,
+                            retryable: false
+                        });
+                    }
+
+                    if (lease.type === "acquired") {
+                        await markIdempotencyFailed({
+                            idempotencyKey,
+                            requestId,
+                            statusCode: authStatus,
+                            responseBody: authBody,
+                            retryable: false,
+                            lastStage: "auth",
+                            errorMessage: authResult.reason,
+                            checkpoint: {}
+                        });
+                    }
+                }
+            }
+
+            return res.status(authStatus).json(authBody);
         }
 
         if (authResult.mode !== "disabled") {
@@ -592,13 +641,17 @@ async function handleGelatoWebhook(req, res) {
         }
 
         if (!Array.isArray(payload.estimate) || payload.estimate.length < 1) {
-            throw new ValidationError("Invalid payload: estimate array missing");
+            throw new ValidationError("Invalid payload: estimate array missing", {
+                code: "ESTIMATE_ARRAY_MISSING"
+            });
         }
 
         const estimate = payload.estimate[0];
         const product = estimate?.products?.[0];
         if (!product) {
-            throw new ValidationError("Invalid payload: first estimate product missing");
+            throw new ValidationError("Invalid payload: first estimate product missing", {
+                code: "FIRST_PRODUCT_MISSING"
+            });
         }
 
         const gelatoSku = product.productSku;
@@ -610,7 +663,9 @@ async function handleGelatoWebhook(req, res) {
                 estimateNumber: payload?.estimateNumber ?? null,
                 reason: "missing_customer_account_identifier"
             });
-            throw new ValidationError("Invalid payload: customer.accountIdentifier is required");
+            throw new ValidationError("Invalid payload: customer.accountIdentifier is required", {
+                code: "CUSTOMER_ACCOUNT_IDENTIFIER_MISSING"
+            });
         }
 
         const artworkInfo = getGelatoMetadataValue(payload, "artwork-information");
@@ -710,7 +765,8 @@ async function handleGelatoWebhook(req, res) {
                 unmappedPartSkus: uniqueUnmappedSkus
             });
             throw new ValidationError(
-                `PART_MAPPING_MISSING: Missing Tharstern part mapping for SKU(s): ${uniqueUnmappedSkus.join(", ")}`
+                `PART_MAPPING_MISSING: Missing Tharstern part mapping for SKU(s): ${uniqueUnmappedSkus.join(", ")}`,
+                { code: "PART_MAPPING_MISSING", unmappedPartSkus: uniqueUnmappedSkus }
             );
         }
 
@@ -1222,7 +1278,7 @@ async function handleGelatoWebhook(req, res) {
             stage: notifyStage,
             requestId
         };
-        const retryable = !(error instanceof ValidationError);
+        const retryable = isRetryableFailure(error);
         try {
             await markIdempotencyFailed({
                 idempotencyKey,

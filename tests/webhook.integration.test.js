@@ -360,6 +360,171 @@ test("missing customer account identifier fails validation and no estimate is cr
   );
 });
 
+test("missing customer account identifier is retryable after corrected resend with same idempotency key", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const firstPayload = createValidPayload();
+      firstPayload.customer = { accountIdentifier: "  " };
+
+      const secondPayload = createValidPayload();
+      secondPayload.customer = { accountIdentifier: "CUST01" };
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const first = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(firstPayload)
+        });
+        assert.equal(first.status, 400);
+
+        const second = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(secondPayload)
+        });
+        assert.equal(second.status, 200);
+        const secondBody = await second.json();
+        assert.equal(secondBody.estimateId, 1001);
+        assert.equal(secondBody.duplicate, undefined);
+
+        assert.equal(mocked.counts.token, 1);
+        assert.equal(mocked.counts.estimate, 1);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
+test("unmapped part mapping failure is retryable after corrected resend with same idempotency key", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const firstPayload = createValidPayload();
+      firstPayload.estimate[0].products[0].parts[0].productSku = "part-unmapped";
+
+      const secondPayload = createValidPayload();
+      secondPayload.estimate[0].products[0].parts[0].productSku = "part-test";
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const first = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(firstPayload)
+        });
+        assert.equal(first.status, 400);
+
+        const second = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(secondPayload)
+        });
+        assert.equal(second.status, 200);
+        const secondBody = await second.json();
+        assert.equal(secondBody.estimateId, 1001);
+        assert.equal(secondBody.duplicate, undefined);
+
+        assert.equal(mocked.counts.token, 1);
+        assert.equal(mocked.counts.estimate, 1);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
+test("invalid webhook auth remains non-retryable and replays failure for same idempotency key", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "true",
+      WEBHOOK_AUTH_TOKEN: "correct-token",
+      WEBHOOK_HMAC_SECRET: "",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const first = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-token": "wrong-token"
+          },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(first.status, 401);
+        const firstBody = await first.json();
+        assert.equal(firstBody.error, "Unauthorized webhook request");
+        assert.equal(firstBody.duplicate, undefined);
+
+        const second = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-token": "wrong-token"
+          },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(second.status, 401);
+        const secondBody = await second.json();
+        assert.equal(secondBody.error, "Unauthorized webhook request");
+        assert.equal(secondBody.duplicate, true);
+        assert.equal(secondBody.retryable, false);
+        assert.equal(typeof secondBody.idempotencyKey, "string");
+
+        assert.equal(mocked.counts.token, 0);
+        assert.equal(mocked.counts.estimate, 0);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
 test("idempotency returns duplicate marker on replayed payload", async () => {
   await withEnv(
     {
