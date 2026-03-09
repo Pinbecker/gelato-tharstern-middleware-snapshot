@@ -1,17 +1,15 @@
-﻿require("dotenv").config();
+const path = require("path");
 
-const PORT = process.env.PORT || 3100;
-const appModule = require("./app");
-
-if (require.main === module) {
-  if (!appModule.envTrue("ENABLE_WEBHOOK_AUTH", false)) {
-    appModule.logEvent("warn", "webhook_auth_disabled", {
-      message: "Webhook authentication is disabled. Set ENABLE_WEBHOOK_AUTH=true in production.",
-    });
+for (const key of Object.keys(require.cache)) {
+  if (key.includes(`${path.sep}src${path.sep}`)) {
+    delete require.cache[key];
   }
-
-  appModule.loadData();
-  appModule.app.listen(PORT, () => console.log(`\nMiddleware running on http://localhost:${PORT}`));
 }
 
-module.exports = appModule;
+const serverModule = require("./src/server");
+
+if (require.main === module) {
+  serverModule.startServer();
+}
+
+module.exports = serverModule;

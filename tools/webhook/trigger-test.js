@@ -3,7 +3,7 @@ const path = require("path");
 const axios = require("axios");
 
 const URL = "http://localhost:3100/gelato-webhook";
-const PAYLOAD_FILE = path.join(__dirname, "../Payload-Test.json");
+const PAYLOAD_FILE = path.join(__dirname, "../../tests/fixtures/Payload-Test.json");
 const ALERT_TIMEOUT_MS = Number(process.env.ALERT_TIMEOUT_MS) > 0
   ? Number(process.env.ALERT_TIMEOUT_MS)
   : 35000;
@@ -16,7 +16,7 @@ async function triggerTest() {
   console.log(`Reading payload from ${PAYLOAD_FILE}...`);
 
   if (!fs.existsSync(PAYLOAD_FILE)) {
-    console.error("Error: Could not find Payload-Test.json in the project root.");
+    console.error(`Error: Could not find payload file at ${PAYLOAD_FILE}`);
     process.exit(1);
   }
 
