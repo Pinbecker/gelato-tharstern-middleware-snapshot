@@ -5,6 +5,7 @@ const { createHorizonOrderFromGelato } = require('../clients/horizon-opxml-clien
 const { sendTeamsText } = require('../clients/teams-client');
 const tharsternClient = require('../clients/tharstern-client');
 const referenceData = require('../data/reference-data');
+const { buildIdempotencyStore } = require("../data/idempotency-store");
 const { isAxiosTimeoutError, buildTimeoutMessage } = require('../utils/http-utils');
 const {
     envTrue,
@@ -14,11 +15,20 @@ const {
     LOG_LEVEL,
     THARSTERN_TIMEOUT_MS,
     ALERT_TIMEOUT_MS,
+    IDEMPOTENCY_STORE,
+    IDEMPOTENCY_REDIS_URL,
+    IDEMPOTENCY_LEASE_MS,
+    IDEMPOTENCY_RETRY_AFTER_SECONDS,
     STAGES
 } = require('../config/runtime');
 
-const processedWebhookRequests = new Map();
-const inFlightWebhookRequests = new Set();
+const idempotencyStore = buildIdempotencyStore({
+    backend: IDEMPOTENCY_STORE,
+    redisUrl: IDEMPOTENCY_REDIS_URL,
+    ttlMs: IDEMPOTENCY_TTL_MS,
+    logEvent
+});
+let idempotencyReadyPromise = null;
 
 function setReferenceDataForTests(data = {}) {
     referenceData.setReferenceDataForTests(data);
@@ -148,13 +158,115 @@ function isIdempotencyEnabled() {
     return envTrue("ENABLE_IDEMPOTENCY", true);
 }
 
-function cleanupIdempotencyCache() {
-    const now = Date.now();
-    for (const [key, value] of processedWebhookRequests.entries()) {
-        if ((now - value.completedAtMs) > IDEMPOTENCY_TTL_MS) {
-            processedWebhookRequests.delete(key);
-        }
+async function initializeRuntime() {
+    if (!isIdempotencyEnabled()) return;
+    if (!idempotencyReadyPromise) {
+        idempotencyReadyPromise = idempotencyStore.initialize();
     }
+    await idempotencyReadyPromise;
+}
+
+function buildInProgressDuplicateResponse({ idempotencyKey, requestId, record }) {
+    const retryAfter = IDEMPOTENCY_RETRY_AFTER_SECONDS;
+    return {
+        statusCode: 409,
+        headers: { "Retry-After": String(retryAfter) },
+        body: {
+            code: "IDEMPOTENCY_IN_PROGRESS",
+            message: "Request is already being processed",
+            retryable: true,
+            retryAfterSeconds: retryAfter,
+            idempotencyKey,
+            requestId,
+            state: "in_progress",
+            lastStage: record?.lastStage || null
+        }
+    };
+}
+
+async function acquireIdempotencyLease({ idempotencyKey, requestId }) {
+    await initializeRuntime();
+    const acquired = await idempotencyStore.acquire({
+        idempotencyKey,
+        owner: requestId,
+        leaseMs: IDEMPOTENCY_LEASE_MS
+    });
+
+    if (acquired.status === "succeeded") {
+        return {
+            type: "replay_success",
+            record: acquired.record
+        };
+    }
+
+    if (acquired.status === "failed_terminal") {
+        return {
+            type: "replay_failure",
+            record: acquired.record
+        };
+    }
+
+    if (acquired.status === "in_progress") {
+        return {
+            type: "duplicate_in_progress",
+            response: buildInProgressDuplicateResponse({
+                idempotencyKey,
+                requestId,
+                record: acquired.record
+            })
+        };
+    }
+
+    return {
+        type: "acquired",
+        record: acquired.record
+    };
+}
+
+async function saveIdempotencyCheckpoint({ idempotencyKey, requestId, checkpoint, lastStage }) {
+    if (!idempotencyKey || !isIdempotencyEnabled()) return null;
+    return idempotencyStore.saveCheckpoint({
+        idempotencyKey,
+        owner: requestId,
+        leaseMs: IDEMPOTENCY_LEASE_MS,
+        checkpoint,
+        lastStage
+    });
+}
+
+async function markIdempotencySucceeded({ idempotencyKey, requestId, statusCode, responseBody, checkpoint }) {
+    if (!idempotencyKey || !isIdempotencyEnabled()) return null;
+    return idempotencyStore.markSucceeded({
+        idempotencyKey,
+        owner: requestId,
+        statusCode,
+        responseBody,
+        leaseMs: IDEMPOTENCY_LEASE_MS,
+        checkpoint
+    });
+}
+
+async function markIdempotencyFailed({
+    idempotencyKey,
+    requestId,
+    statusCode,
+    responseBody,
+    retryable,
+    lastStage,
+    errorMessage,
+    checkpoint
+}) {
+    if (!idempotencyKey || !isIdempotencyEnabled()) return null;
+    return idempotencyStore.markFailed({
+        idempotencyKey,
+        owner: requestId,
+        statusCode,
+        responseBody,
+        retryable,
+        lastStage,
+        errorMessage,
+        checkpoint
+    });
 }
 
 function buildIdempotencyKey(payload) {
@@ -177,23 +289,11 @@ function buildIdempotencyKey(payload) {
     }
 }
 
-function rememberWebhookResult(idempotencyKey, responsePayload) {
-    if (!idempotencyKey) return;
-    processedWebhookRequests.set(idempotencyKey, {
-        completedAtMs: Date.now(),
-        responsePayload
-    });
-    inFlightWebhookRequests.delete(idempotencyKey);
-}
-
-function releaseInFlightRequest(idempotencyKey) {
-    if (!idempotencyKey) return;
-    inFlightWebhookRequests.delete(idempotencyKey);
-}
-
-function resetIdempotencyStateForTests() {
-    processedWebhookRequests.clear();
-    inFlightWebhookRequests.clear();
+async function resetIdempotencyStateForTests() {
+    await initializeRuntime();
+    if (typeof idempotencyStore.resetForTests === "function") {
+        await idempotencyStore.resetForTests();
+    }
 }
 
 function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle }) {
@@ -220,9 +320,6 @@ async function notifySuccessIfEnabled({ payload, estimateRef, jobNo, customerCod
         maskSecretUrl
     });
 }
-
-setInterval(cleanupIdempotencyCache, 60 * 1000).unref();
-
 
 function loadData() {
     referenceData.loadData(logEvent);
@@ -330,7 +427,26 @@ async function handleGelatoWebhook(req, res) {
     let notifyEstimateRef = null;
     let notifyJobNo = null;
     let idempotencyKey = null;
+    let idempotencyCheckpoint = {};
     let payload = {};
+    let estimateId = null;
+    let estimateRef = null;
+    let estimateNotePosted = false;
+    let jobId = null;
+    let jobNo = null;
+    let jobFieldsUpdated = false;
+    let horizonResult = { enabled: false, status: "skipped" };
+    let sordWritebackDone = false;
+
+    const persistCheckpoint = async (checkpoint, lastStage) => {
+        idempotencyCheckpoint = { ...idempotencyCheckpoint, ...(checkpoint || {}) };
+        await saveIdempotencyCheckpoint({
+            idempotencyKey,
+            requestId,
+            checkpoint,
+            lastStage
+        });
+    };
 
     const respondSuccess = async ({ responsePayload, estimateRef, jobNo, customerCode, jobTitle }) => {
         await notifySuccessIfEnabled({
@@ -340,7 +456,23 @@ async function handleGelatoWebhook(req, res) {
             customerCode,
             jobTitle
         });
-        rememberWebhookResult(idempotencyKey, responsePayload);
+        await markIdempotencySucceeded({
+            idempotencyKey,
+            requestId,
+            statusCode: 200,
+            responseBody: responsePayload,
+            checkpoint: {
+                ...idempotencyCheckpoint,
+                estimateId: responsePayload?.estimateId ?? estimateId,
+                estimateRef: responsePayload?.estimateRef ?? estimateRef,
+                estimateNotePosted,
+                jobId: responsePayload?.jobId ?? jobId,
+                jobNo: responsePayload?.jobNo ?? jobNo,
+                jobFieldsUpdated,
+                horizonResult: responsePayload?.horizonResult ?? horizonResult,
+                sordWritebackDone
+            }
+        });
         logEvent("info", "webhook_success", {
             requestId,
             idempotencyKey,
@@ -381,37 +513,76 @@ async function handleGelatoWebhook(req, res) {
         }
 
         if (isIdempotencyEnabled()) {
-            cleanupIdempotencyCache();
             idempotencyKey = buildIdempotencyKey(payload);
 
             if (idempotencyKey) {
-                const previous = processedWebhookRequests.get(idempotencyKey);
-                if (previous) {
+                const lease = await acquireIdempotencyLease({ idempotencyKey, requestId });
+                if (lease.type === "replay_success") {
+                    const replayStatus = lease.record?.finalStatusCode || 200;
+                    const replayBody = lease.record?.finalResponseBody || {};
                     logEvent("warn", "webhook_duplicate_skipped", {
                         requestId,
                         idempotencyKey,
                         estimateNumber: payload?.estimateNumber ?? null
                     });
-                    return res.status(200).json({
-                        ...previous.responsePayload,
+
+                    if (replayStatus >= 200 && replayStatus < 300) {
+                        return res.status(replayStatus).json({
+                            ...replayBody,
+                            duplicate: true,
+                            idempotencyKey
+                        });
+                    }
+
+                    return res.status(replayStatus).json({
+                        ...replayBody,
                         duplicate: true,
-                        idempotencyKey
+                        idempotencyKey,
+                        retryable: lease.record?.retryable !== false
                     });
                 }
 
-                if (inFlightWebhookRequests.has(idempotencyKey)) {
+                if (lease.type === "replay_failure") {
+                    const replayStatus = lease.record?.finalStatusCode || 400;
+                    const replayBody = lease.record?.finalResponseBody || { error: "Webhook previously failed" };
+                    logEvent("warn", "webhook_duplicate_replay_failure", {
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber: payload?.estimateNumber ?? null,
+                        statusCode: replayStatus
+                    });
+                    return res.status(replayStatus).json({
+                        ...replayBody,
+                        duplicate: true,
+                        idempotencyKey,
+                        retryable: false
+                    });
+                }
+
+                if (lease.type === "duplicate_in_progress") {
                     logEvent("warn", "webhook_duplicate_in_flight", {
                         requestId,
                         idempotencyKey,
                         estimateNumber: payload?.estimateNumber ?? null
                     });
-                    return res.status(200).json({
-                        status: "duplicate_in_progress",
-                        idempotencyKey
-                    });
+                    const duplicateResponse = lease.response;
+                    for (const [name, value] of Object.entries(duplicateResponse.headers || {})) {
+                        res.set(name, value);
+                    }
+                    return res.status(duplicateResponse.statusCode).json(duplicateResponse.body);
                 }
 
-                inFlightWebhookRequests.add(idempotencyKey);
+                idempotencyCheckpoint = lease.record?.checkpoint || {};
+                estimateId = idempotencyCheckpoint.estimateId || null;
+                estimateRef = idempotencyCheckpoint.estimateRef || null;
+                notifyEstimateRef = estimateRef;
+                estimateNotePosted = idempotencyCheckpoint.estimateNotePosted === true;
+                jobId = idempotencyCheckpoint.jobId || null;
+                jobNo = idempotencyCheckpoint.jobNo || null;
+                notifyJobNo = jobNo;
+                jobFieldsUpdated = idempotencyCheckpoint.jobFieldsUpdated === true;
+                horizonResult = idempotencyCheckpoint.horizonResult || { enabled: false, status: "skipped" };
+                sordWritebackDone = idempotencyCheckpoint.sordWritebackDone === true;
             } else {
                 logEvent("warn", "idempotency_key_missing", {
                     requestId,
@@ -584,81 +755,108 @@ async function handleGelatoWebhook(req, res) {
             timeoutMs: THARSTERN_TIMEOUT_MS,
             logEvent
         });
-        let apiResponse;
-        const estimateStart = Date.now();
-        try {
-            notifyStage = "tharstern_estimate";
-
-            apiResponse = await tharsternClient.createEstimateRequest({
-                baseUrl: THARSTERN_URL,
-                authHeader,
-                payload: tharsternPayload,
-                timeoutMs: THARSTERN_TIMEOUT_MS
-            });
-        } catch (err) {
-            const errorMessage = isAxiosTimeoutError(err)
-                ? buildTimeoutMessage("Tharstern estimate creation", THARSTERN_TIMEOUT_MS)
-                : err.message;
-            logEvent("error", "tharstern_estimate_failed", {
-                requestId,
-                estimateNumber: payload?.estimateNumber ?? null,
-                durationMs: Date.now() - estimateStart,
-                message: errorMessage,
-                status: err?.response?.status ?? null
-            });
-            if (envTrue("LOG_VERBOSE_PAYLOADS", false)) {
-                logEvent("debug", "tharstern_estimate_debug_payloads", {
-                    requestId,
-                    inboundPayload: payload,
-                    outboundPayload: tharsternPayload
-                });
-            }
-            throw err;
-        }
-
-        const estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
-        const estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
-        notifyEstimateRef = estimateRef;
-
         if (!estimateId) {
-            throw new Error("Estimate created but EstimateID missing from response");
-        }
-
-        logEvent("info", "tharstern_estimate_success", {
-            requestId,
-            estimateNumber: payload?.estimateNumber ?? null,
-            estimateId,
-            estimateRef,
-            durationMs: Date.now() - estimateStart
-        });
-
-        if (estimateNoteText) {
+            let apiResponse;
+            const estimateStart = Date.now();
             try {
-                notifyStage = "tharstern_estimate_note";
-                await tharsternClient.postEstimateNote({
+                notifyStage = "tharstern_estimate";
+
+                apiResponse = await tharsternClient.createEstimateRequest({
                     baseUrl: THARSTERN_URL,
                     authHeader,
-                    estimateId,
-                    noteText: estimateNoteText,
+                    payload: tharsternPayload,
                     timeoutMs: THARSTERN_TIMEOUT_MS
-                });
-                logEvent("info", "tharstern_estimate_note_success", {
-                    requestId,
-                    estimateNumber: payload?.estimateNumber ?? null,
-                    estimateId
                 });
             } catch (err) {
                 const errorMessage = isAxiosTimeoutError(err)
-                    ? buildTimeoutMessage("Tharstern estimate note creation", THARSTERN_TIMEOUT_MS)
+                    ? buildTimeoutMessage("Tharstern estimate creation", THARSTERN_TIMEOUT_MS)
                     : err.message;
-                logEvent("error", "tharstern_estimate_note_failed", {
+                logEvent("error", "tharstern_estimate_failed", {
                     requestId,
                     estimateNumber: payload?.estimateNumber ?? null,
-                    estimateId,
+                    durationMs: Date.now() - estimateStart,
                     message: errorMessage,
                     status: err?.response?.status ?? null
                 });
+                if (envTrue("LOG_VERBOSE_PAYLOADS", false)) {
+                    logEvent("debug", "tharstern_estimate_debug_payloads", {
+                        requestId,
+                        inboundPayload: payload,
+                        outboundPayload: tharsternPayload
+                    });
+                }
                 throw err;
+            }
+
+            estimateId = apiResponse.data?.Details?.Estimate?.ID ?? null;
+            estimateRef = apiResponse.data?.Details?.Estimate?.EstimateRef ?? null;
+            notifyEstimateRef = estimateRef;
+
+            if (!estimateId) {
+                throw new Error("Estimate created but EstimateID missing from response");
+            }
+
+            logEvent("info", "tharstern_estimate_success", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                estimateId,
+                estimateRef,
+                durationMs: Date.now() - estimateStart
+            });
+
+            await persistCheckpoint(
+                { estimateId, estimateRef },
+                "tharstern_estimate_created"
+            );
+        } else {
+            logEvent("info", "tharstern_estimate_resume_from_checkpoint", {
+                requestId,
+                idempotencyKey,
+                estimateId,
+                estimateRef: estimateRef ?? null
+            });
+        }
+
+        if (estimateNoteText) {
+            if (!estimateNotePosted) {
+                try {
+                    notifyStage = "tharstern_estimate_note";
+                    await tharsternClient.postEstimateNote({
+                        baseUrl: THARSTERN_URL,
+                        authHeader,
+                        estimateId,
+                        noteText: estimateNoteText,
+                        timeoutMs: THARSTERN_TIMEOUT_MS
+                    });
+                    logEvent("info", "tharstern_estimate_note_success", {
+                        requestId,
+                        estimateNumber: payload?.estimateNumber ?? null,
+                        estimateId
+                    });
+                    estimateNotePosted = true;
+                    await persistCheckpoint(
+                        { estimateNotePosted: true },
+                        "tharstern_estimate_note_created"
+                    );
+                } catch (err) {
+                    const errorMessage = isAxiosTimeoutError(err)
+                        ? buildTimeoutMessage("Tharstern estimate note creation", THARSTERN_TIMEOUT_MS)
+                        : err.message;
+                    logEvent("error", "tharstern_estimate_note_failed", {
+                        requestId,
+                        estimateNumber: payload?.estimateNumber ?? null,
+                        estimateId,
+                        message: errorMessage,
+                        status: err?.response?.status ?? null
+                    });
+                    throw err;
+                }
+            } else {
+                logEvent("info", "tharstern_estimate_note_resume_from_checkpoint", {
+                    requestId,
+                    idempotencyKey,
+                    estimateId
+                });
             }
         } else {
             logEvent("debug", "tharstern_estimate_note_skipped", {
@@ -667,10 +865,6 @@ async function handleGelatoWebhook(req, res) {
                 reason: "metadata_empty"
             });
         }
-
-        let jobId = null;
-        let jobNo = null;
-        let horizonResult = { enabled: false, status: "skipped" };
 
         if (!STAGES.job) {
             logEvent("info", "tharstern_job_stage_skipped", {
@@ -688,88 +882,116 @@ async function handleGelatoWebhook(req, res) {
             });
         }
 
-        let jobResponse;
-        const jobCreateStart = Date.now();
-        try {
-            notifyStage = "tharstern_job_create";
-            jobResponse = await tharsternClient.createJobFromEstimate({
-                baseUrl: THARSTERN_URL,
-                authHeader,
-                estimateId,
-                timeoutMs: THARSTERN_TIMEOUT_MS
-            });
-        } catch (err) {
-            const errorMessage = isAxiosTimeoutError(err)
-                ? buildTimeoutMessage("Tharstern job creation", THARSTERN_TIMEOUT_MS)
-                : err.message;
-            logEvent("error", "tharstern_job_create_failed", {
+        if (!jobId) {
+            let jobResponse;
+            const jobCreateStart = Date.now();
+            try {
+                notifyStage = "tharstern_job_create";
+                jobResponse = await tharsternClient.createJobFromEstimate({
+                    baseUrl: THARSTERN_URL,
+                    authHeader,
+                    estimateId,
+                    timeoutMs: THARSTERN_TIMEOUT_MS
+                });
+            } catch (err) {
+                const errorMessage = isAxiosTimeoutError(err)
+                    ? buildTimeoutMessage("Tharstern job creation", THARSTERN_TIMEOUT_MS)
+                    : err.message;
+                logEvent("error", "tharstern_job_create_failed", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    estimateId,
+                    durationMs: Date.now() - jobCreateStart,
+                    message: errorMessage,
+                    status: err?.response?.status ?? null
+                });
+                throw err;
+            }
+
+            const job = jobResponse.data?.Details?.Job ?? null;
+            jobId = job?.ID ?? null;
+            jobNo = job?.JobNo ?? null;
+            notifyJobNo = jobNo;
+
+            if (!jobId) {
+                throw new Error("Job created but JobID missing from response");
+            }
+
+            logEvent("info", "tharstern_job_create_success", {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 estimateId,
-                durationMs: Date.now() - jobCreateStart,
-                message: errorMessage,
-                status: err?.response?.status ?? null
+                jobId,
+                jobNo,
+                durationMs: Date.now() - jobCreateStart
             });
-            throw err;
+
+            await persistCheckpoint(
+                { jobId, jobNo },
+                "tharstern_job_created"
+            );
+        } else {
+            logEvent("info", "tharstern_job_resume_from_checkpoint", {
+                requestId,
+                idempotencyKey,
+                jobId,
+                jobNo: jobNo ?? null
+            });
         }
-
-        const job = jobResponse.data?.Details?.Job ?? null;
-        jobId = job?.ID ?? null;
-        jobNo = job?.JobNo ?? null;
-        notifyJobNo = jobNo;
-
-        if (!jobId) {
-            throw new Error("Job created but JobID missing from response");
-        }
-
-        logEvent("info", "tharstern_job_create_success", {
-            requestId,
-            estimateNumber: payload?.estimateNumber ?? null,
-            estimateId,
-            jobId,
-            jobNo,
-            durationMs: Date.now() - jobCreateStart
-        });
 
         const priorityValue = "Standard";
         const salesRepRef1 = process.env.THARSTERN_SALES_REP_REF1 || null;
 
-        try {
-            notifyStage = "tharstern_job_update";
+        if (!jobFieldsUpdated) {
+            try {
+                notifyStage = "tharstern_job_update";
 
-            await tharsternClient.updateJobFields({
-                baseUrl: THARSTERN_URL,
-                authHeader,
-                jobId,
-                fieldsToUpdate: {
-                    Ref4: priorityValue,
-                    Ref1: salesRepRef1
-                },
-                timeoutMs: THARSTERN_TIMEOUT_MS
-            });
-        } catch (err) {
-            const errorMessage = isAxiosTimeoutError(err)
-                ? buildTimeoutMessage("Tharstern job update", THARSTERN_TIMEOUT_MS)
-                : err.message;
-            logEvent("error", "tharstern_job_update_failed", {
+                await tharsternClient.updateJobFields({
+                    baseUrl: THARSTERN_URL,
+                    authHeader,
+                    jobId,
+                    fieldsToUpdate: {
+                        Ref4: priorityValue,
+                        Ref1: salesRepRef1
+                    },
+                    timeoutMs: THARSTERN_TIMEOUT_MS
+                });
+            } catch (err) {
+                const errorMessage = isAxiosTimeoutError(err)
+                    ? buildTimeoutMessage("Tharstern job update", THARSTERN_TIMEOUT_MS)
+                    : err.message;
+                logEvent("error", "tharstern_job_update_failed", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    jobId,
+                    jobNo,
+                    message: errorMessage,
+                    status: err?.response?.status ?? null
+                });
+                throw err;
+            }
+
+            logEvent("info", "tharstern_job_update_success", {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 jobId,
                 jobNo,
-                message: errorMessage,
-                status: err?.response?.status ?? null
+                priority: priorityValue,
+                salesRepRef1: salesRepRef1 || null
             });
-            throw err;
+            jobFieldsUpdated = true;
+            await persistCheckpoint(
+                { jobFieldsUpdated: true },
+                "tharstern_job_updated"
+            );
+        } else {
+            logEvent("info", "tharstern_job_update_resume_from_checkpoint", {
+                requestId,
+                idempotencyKey,
+                jobId,
+                jobNo: jobNo ?? null
+            });
         }
-
-        logEvent("info", "tharstern_job_update_success", {
-            requestId,
-            estimateNumber: payload?.estimateNumber ?? null,
-            jobId,
-            jobNo,
-            priority: priorityValue,
-            salesRepRef1: salesRepRef1 || null
-        });
 
         if (!STAGES.horizon) {
             logEvent("info", "horizon_stage_skipped", {
@@ -793,30 +1015,44 @@ async function handleGelatoWebhook(req, res) {
         }
 
         try {
-            notifyStage = "horizon_opxml";
+            if (!(horizonResult?.enabled === true && horizonResult?.status === "created")) {
+                notifyStage = "horizon_opxml";
 
-            const buyersOrderNumber = jobNo
-                ? `Tharstern JobNo: ${jobNo}`
-                : `Tharstern JobNo: UNKNOWN`;
+                const buyersOrderNumber = jobNo
+                    ? `Tharstern JobNo: ${jobNo}`
+                    : `Tharstern JobNo: UNKNOWN`;
 
-            const lineDescription = "Gelato placeholder line";
+                const lineDescription = "Gelato placeholder line";
 
-            const deliveryInformation = [
-                "Created by Gelato middleware",
-                "",
-                `Tharstern EstimateRef: ${estimateRef ?? "UNKNOWN"}`,
-                `Tharstern JobNo: ${jobNo ?? "UNKNOWN"}`,
-                `Gelato EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}`,
-                "",
-                `Product: ${jobTitle ?? "UNKNOWN"}`
-            ].join("\n");
+                const deliveryInformation = [
+                    "Created by Gelato middleware",
+                    "",
+                    `Tharstern EstimateRef: ${estimateRef ?? "UNKNOWN"}`,
+                    `Tharstern JobNo: ${jobNo ?? "UNKNOWN"}`,
+                    `Gelato EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}`,
+                    "",
+                    `Product: ${jobTitle ?? "UNKNOWN"}`
+                ].join("\n");
 
-            horizonResult = await createHorizonOrderFromGelato({
-                traderCode: customerCode,
-                buyersOrderNumber,
-                lineDescription,
-                deliveryInformation
-            });
+                horizonResult = await createHorizonOrderFromGelato({
+                    traderCode: customerCode,
+                    buyersOrderNumber,
+                    lineDescription,
+                    deliveryInformation
+                });
+
+                await persistCheckpoint(
+                    { horizonResult },
+                    "horizon_created"
+                );
+            } else {
+                logEvent("info", "horizon_resume_from_checkpoint", {
+                    requestId,
+                    idempotencyKey,
+                    status: horizonResult?.status ?? null,
+                    sordRef: horizonResult?.sordRef ?? null
+                });
+            }
 
             if (!horizonResult.enabled) {
                 logEvent("info", "horizon_stage_skipped_internal", {
@@ -846,31 +1082,46 @@ async function handleGelatoWebhook(req, res) {
 
             const sordRef = String(sordRefRaw).slice(0, 32);
 
-            try {
-                notifyStage = "tharstern_writeback_sord";
+            if (!sordWritebackDone) {
+                try {
+                    notifyStage = "tharstern_writeback_sord";
 
-                await tharsternClient.updateJobFields({
-                    baseUrl: THARSTERN_URL,
-                    authHeader,
-                    jobId,
-                    fieldsToUpdate: {
-                        CustomerRef1: sordRef
-                    },
-                    timeoutMs: THARSTERN_TIMEOUT_MS
-                });
-            } catch (err) {
-                const errorMessage = isAxiosTimeoutError(err)
-                    ? buildTimeoutMessage("Tharstern SORD write-back", THARSTERN_TIMEOUT_MS)
-                    : err.message;
-                logEvent("error", "tharstern_sord_writeback_failed", {
+                    await tharsternClient.updateJobFields({
+                        baseUrl: THARSTERN_URL,
+                        authHeader,
+                        jobId,
+                        fieldsToUpdate: {
+                            CustomerRef1: sordRef
+                        },
+                        timeoutMs: THARSTERN_TIMEOUT_MS
+                    });
+                } catch (err) {
+                    const errorMessage = isAxiosTimeoutError(err)
+                        ? buildTimeoutMessage("Tharstern SORD write-back", THARSTERN_TIMEOUT_MS)
+                        : err.message;
+                    logEvent("error", "tharstern_sord_writeback_failed", {
+                        requestId,
+                        estimateNumber: payload?.estimateNumber ?? null,
+                        jobId,
+                        jobNo,
+                        message: errorMessage,
+                        status: err?.response?.status ?? null
+                    });
+                    throw err;
+                }
+                sordWritebackDone = true;
+                await persistCheckpoint(
+                    { sordWritebackDone: true },
+                    "tharstern_sord_written"
+                );
+            } else {
+                logEvent("info", "tharstern_sord_writeback_resume_from_checkpoint", {
                     requestId,
-                    estimateNumber: payload?.estimateNumber ?? null,
+                    idempotencyKey,
                     jobId,
-                    jobNo,
-                    message: errorMessage,
-                    status: err?.response?.status ?? null
+                    jobNo: jobNo ?? null,
+                    sordRef
                 });
-                throw err;
             }
 
             logEvent("info", "horizon_success", {
@@ -904,8 +1155,6 @@ async function handleGelatoWebhook(req, res) {
         });
 
     } catch (error) {
-        releaseInFlightRequest(idempotencyKey);
-
         logEvent("error", "webhook_failed", {
             requestId,
             idempotencyKey,
@@ -942,6 +1191,42 @@ async function handleGelatoWebhook(req, res) {
             maskSecretUrl
         });
 
+        const statusCode = error instanceof ValidationError ? 400 : 500;
+        const failureBody = {
+            error: error.message,
+            stage: notifyStage,
+            requestId
+        };
+        const retryable = !(error instanceof ValidationError);
+        try {
+            await markIdempotencyFailed({
+                idempotencyKey,
+                requestId,
+                statusCode,
+                responseBody: failureBody,
+                retryable,
+                lastStage: notifyStage,
+                errorMessage: error.message,
+                checkpoint: {
+                    ...idempotencyCheckpoint,
+                    estimateId,
+                    estimateRef,
+                    estimateNotePosted,
+                    jobId,
+                    jobNo,
+                    jobFieldsUpdated,
+                    horizonResult,
+                    sordWritebackDone
+                }
+            });
+        } catch (persistErr) {
+            logEvent("error", "idempotency_mark_failed_write_error", {
+                requestId,
+                idempotencyKey,
+                message: persistErr.message
+            });
+        }
+
         if (error instanceof ValidationError) {
             return res.status(400).send(error.message);
         }
@@ -952,6 +1237,7 @@ async function handleGelatoWebhook(req, res) {
 
 module.exports = {
     handleGelatoWebhook,
+    initializeRuntime,
     loadData,
     logEvent,
     envTrue,

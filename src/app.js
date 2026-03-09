@@ -9,6 +9,7 @@ app.use(webhookRoutes);
 
 module.exports = {
   app,
+  initializeRuntime: webhookService.initializeRuntime,
   loadData: webhookService.loadData,
   logEvent: webhookService.logEvent,
   envTrue: webhookService.envTrue,

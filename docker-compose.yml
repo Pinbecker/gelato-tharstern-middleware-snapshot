@@ -1,4 +1,17 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: gelato-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis-data:/data
+
   gelato-bridge:
     build: .
     container_name: gelato-bridge
@@ -7,6 +20,11 @@ services:
       - .env
     environment:
       - PORT=3101
+      - IDEMPOTENCY_STORE=redis
+      - IDEMPOTENCY_REDIS_URL=redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
     expose:
       - "3101"
     volumes:
@@ -22,3 +40,6 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /home/dan/certs/out:/certs:ro
+
+volumes:
+  redis-data:

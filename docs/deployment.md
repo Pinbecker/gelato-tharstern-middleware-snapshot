@@ -20,7 +20,7 @@ node server.js
 Send a test webhook:
 
 ```bash
-node Tools/trigger-test.js
+node tools/webhook/trigger-test.js
 ```
 
 Run checks:
@@ -34,6 +34,7 @@ npm test
 
 `docker-compose.yml` defines:
 
+- `redis` (durable idempotency store with AOF persistence)
 - `gelato-bridge` (Node app on internal port `3101`)
 - `caddy` (TLS termination on `3100`, reverse proxy to app)
 
@@ -63,6 +64,8 @@ Recommended minimum:
 ```env
 ENABLE_WEBHOOK_AUTH=true
 ENABLE_IDEMPOTENCY=true
+IDEMPOTENCY_STORE=redis
+IDEMPOTENCY_REDIS_URL=redis://redis:6379
 LOG_VERBOSE_PAYLOADS=false
 ```
 
@@ -75,7 +78,11 @@ Typical cycle:
 1. `git pull`
 2. Validate `.env` and mounted data paths
 3. `docker compose up -d --build`
-4. Check logs and run controlled test webhook
+4. Verify health:
+   - `docker compose ps` shows `redis`, `gelato-bridge`, `caddy` as running
+   - `docker compose logs --tail=100 redis` contains `Ready to accept connections`
+   - `docker compose logs --tail=200 gelato-bridge` shows startup and no idempotency store errors
+5. Run controlled test webhook
 
 For mapping-only updates (with bind mounts), restart app container:
 
@@ -88,10 +95,17 @@ docker compose restart gelato-bridge
 ```bash
 docker compose ps
 docker compose logs --tail=200 gelato-bridge
+docker compose logs --tail=200 redis
 docker compose logs --tail=200 caddy
 docker compose restart gelato-bridge
 docker compose restart caddy
 ```
+
+## Duplicate Webhook Semantics
+
+- Completed duplicate: HTTP `200` with stored success payload and `duplicate: true`.
+- In-progress duplicate: HTTP `409` with `Retry-After` header and `code: IDEMPOTENCY_IN_PROGRESS`.
+- Partial failures store checkpoints; retried requests resume from the last completed checkpoint to avoid duplicate estimate/job/horizon creation.
 
 ## Rollback
 

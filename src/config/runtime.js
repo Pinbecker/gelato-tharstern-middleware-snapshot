@@ -14,6 +14,14 @@ const THARSTERN_TIMEOUT_MS = Number(process.env.THARSTERN_TIMEOUT_MS) > 0
 const ALERT_TIMEOUT_MS = Number(process.env.ALERT_TIMEOUT_MS) > 0
   ? Number(process.env.ALERT_TIMEOUT_MS)
   : 5000;
+const IDEMPOTENCY_STORE = String(process.env.IDEMPOTENCY_STORE || "redis").toLowerCase();
+const IDEMPOTENCY_REDIS_URL = process.env.IDEMPOTENCY_REDIS_URL || "redis://redis:6379";
+const IDEMPOTENCY_LEASE_MS = Number(process.env.IDEMPOTENCY_LEASE_MS) > 0
+  ? Number(process.env.IDEMPOTENCY_LEASE_MS)
+  : 10 * 60 * 1000;
+const IDEMPOTENCY_RETRY_AFTER_SECONDS = Number(process.env.IDEMPOTENCY_RETRY_AFTER_SECONDS) > 0
+  ? Number(process.env.IDEMPOTENCY_RETRY_AFTER_SECONDS)
+  : 5;
 
 const STAGES = {
   estimate: envTrue("ENABLE_THARSTERN_ESTIMATE", true),
@@ -29,5 +37,9 @@ module.exports = {
   LOG_LEVEL,
   THARSTERN_TIMEOUT_MS,
   ALERT_TIMEOUT_MS,
+  IDEMPOTENCY_STORE,
+  IDEMPOTENCY_REDIS_URL,
+  IDEMPOTENCY_LEASE_MS,
+  IDEMPOTENCY_RETRY_AFTER_SECONDS,
   STAGES
 };

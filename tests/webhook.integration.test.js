@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const axios = require("axios");
 
+process.env.IDEMPOTENCY_STORE = "memory";
+
 function withEnv(values, fn) {
   const keys = Object.keys(values);
   const backup = {};
@@ -93,14 +95,25 @@ function createReferenceData() {
   };
 }
 
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function mockAxiosForWebhookFlow(options = {}) {
-  const { sequentialEstimates = false } = options;
+  const {
+    sequentialEstimates = false,
+    estimateDelayMs = 0,
+    failEstimateNoteOnce = false
+  } = options;
   const originalGet = axios.get;
   const originalPost = axios.post;
   let estimateCounter = 1000;
+  let noteFailuresRemaining = failEstimateNoteOnce ? 1 : 0;
+  const counts = { token: 0, estimate: 0, notes: 0 };
 
   axios.get = async (url) => {
     if (String(url).includes("/api/authentication/GenerateAPIToken")) {
+      counts.token += 1;
       return { data: { Details: { Token: "TOKEN" } } };
     }
     throw new Error(`Unexpected axios.get URL: ${url}`);
@@ -108,6 +121,10 @@ function mockAxiosForWebhookFlow(options = {}) {
 
   axios.post = async (url) => {
     if (String(url).includes("/api/estrequest")) {
+      counts.estimate += 1;
+      if (estimateDelayMs > 0) {
+        await waitMs(estimateDelayMs);
+      }
       if (sequentialEstimates) {
         estimateCounter += 1;
         const estimateId = estimateCounter;
@@ -134,6 +151,13 @@ function mockAxiosForWebhookFlow(options = {}) {
       };
     }
     if (String(url).includes("/api/notes")) {
+      counts.notes += 1;
+      if (noteFailuresRemaining > 0) {
+        noteFailuresRemaining -= 1;
+        const err = new Error("Simulated note creation failure");
+        err.response = { status: 500, data: { message: "simulated note failure" } };
+        throw err;
+      }
       return { data: { Details: { Result: { Success: true } } } };
     }
     if (String(url).includes("powerautomate")) {
@@ -142,9 +166,12 @@ function mockAxiosForWebhookFlow(options = {}) {
     throw new Error(`Unexpected axios.post URL: ${url}`);
   };
 
-  return () => {
-    axios.get = originalGet;
-    axios.post = originalPost;
+  return {
+    counts,
+    restore: () => {
+      axios.get = originalGet;
+      axios.post = originalPost;
+    }
   };
 }
 
@@ -178,9 +205,9 @@ test("webhook returns estimate response on happy path", async () => {
       THARSTERN_BASEURL: "http://tharstern.local"
     },
     async () => {
-      const restoreAxios = mockAxiosForWebhookFlow();
+      const mocked = mockAxiosForWebhookFlow();
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const { server, baseUrl } = await startHttp(serverModule.app);
@@ -199,7 +226,7 @@ test("webhook returns estimate response on happy path", async () => {
         assert.equal(body.jobNo, null);
       } finally {
         await stopHttp(server);
-        restoreAxios();
+        mocked.restore();
       }
     }
   );
@@ -219,9 +246,9 @@ test("webhook auth token blocks unauthorized requests", async () => {
       THARSTERN_BASEURL: "http://tharstern.local"
     },
     async () => {
-      const restoreAxios = mockAxiosForWebhookFlow();
+      const mocked = mockAxiosForWebhookFlow();
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const { server, baseUrl } = await startHttp(serverModule.app);
@@ -244,7 +271,7 @@ test("webhook auth token blocks unauthorized requests", async () => {
         assert.equal(authorized.status, 200);
       } finally {
         await stopHttp(server);
-        restoreAxios();
+        mocked.restore();
       }
     }
   );
@@ -262,9 +289,9 @@ test("idempotency returns duplicate marker on replayed payload", async () => {
       THARSTERN_BASEURL: "http://tharstern.local"
     },
     async () => {
-      const restoreAxios = mockAxiosForWebhookFlow();
+      const mocked = mockAxiosForWebhookFlow();
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const payload = createValidPayload();
@@ -290,13 +317,13 @@ test("idempotency returns duplicate marker on replayed payload", async () => {
         assert.equal(typeof secondBody.idempotencyKey, "string");
       } finally {
         await stopHttp(server);
-        restoreAxios();
+        mocked.restore();
       }
     }
   );
 });
 
-test("concurrent identical webhooks trigger idempotency protection", async () => {
+test("duplicate while original is in progress returns retriable non-success", async () => {
   await withEnv(
     {
       ENABLE_WEBHOOK_AUTH: "false",
@@ -308,43 +335,92 @@ test("concurrent identical webhooks trigger idempotency protection", async () =>
       THARSTERN_BASEURL: "http://tharstern.local"
     },
     async () => {
-      const restoreAxios = mockAxiosForWebhookFlow();
+      const mocked = mockAxiosForWebhookFlow({ estimateDelayMs: 150 });
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const payload = createValidPayload();
       const { server, baseUrl } = await startHttp(serverModule.app);
       try {
-        const responses = await Promise.all(
-          Array.from({ length: 4 }, () =>
-            fetch(`${baseUrl}/gelato-webhook`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload)
-            })
-          )
-        );
+        const firstRequest = fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
 
-        for (const response of responses) {
-          assert.equal(response.status, 200);
-        }
+        await waitMs(25);
 
-        const bodies = await Promise.all(responses.map((response) => response.json()));
+        const duplicate = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
 
-        const realResults = bodies.filter(
-          (body) => body.duplicate !== true && body.status !== "duplicate_in_progress"
-        );
-        const duplicateHandled = bodies.filter(
-          (body) => body.duplicate === true || body.status === "duplicate_in_progress"
-        );
+        assert.equal(duplicate.status, 409);
+        assert.equal(duplicate.headers.get("retry-after"), "5");
+        const duplicateBody = await duplicate.json();
+        assert.equal(duplicateBody.code, "IDEMPOTENCY_IN_PROGRESS");
+        assert.equal(duplicateBody.retryable, true);
 
-        assert.equal(realResults.length, 1);
-        assert.equal(duplicateHandled.length, 3);
-        assert.equal(typeof realResults[0].estimateId, "number");
+        const firstResponse = await firstRequest;
+        assert.equal(firstResponse.status, 200);
+        const firstBody = await firstResponse.json();
+        assert.equal(typeof firstBody.estimateId, "number");
       } finally {
         await stopHttp(server);
-        restoreAxios();
+        mocked.restore();
+      }
+    }
+  );
+});
+
+test("partial failure resumes from durable checkpoint without duplicate estimate creation", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow({ failEstimateNoteOnce: true });
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      payload.metadata = [
+        { key: "artwork-information", value: "file.pdf" }
+      ];
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const first = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(first.status, 500);
+
+        const second = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(second.status, 200);
+
+        const body = await second.json();
+        assert.equal(body.estimateId, 1001);
+        assert.equal(body.estimateRef, "EST-1001");
+        assert.equal(mocked.counts.estimate, 1);
+        assert.equal(mocked.counts.notes, 2);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
       }
     }
   );
@@ -362,9 +438,9 @@ test("concurrent different webhooks all succeed", async () => {
       THARSTERN_BASEURL: "http://tharstern.local"
     },
     async () => {
-      const restoreAxios = mockAxiosForWebhookFlow({ sequentialEstimates: true });
+      const mocked = mockAxiosForWebhookFlow({ sequentialEstimates: true });
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const { server, baseUrl } = await startHttp(serverModule.app);
@@ -405,8 +481,9 @@ test("concurrent different webhooks all succeed", async () => {
         assert.equal(estimateIds.size, payloads.length);
       } finally {
         await stopHttp(server);
-        restoreAxios();
+        mocked.restore();
       }
     }
   );
 });
+

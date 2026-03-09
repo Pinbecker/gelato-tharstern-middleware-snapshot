@@ -5,6 +5,7 @@ const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 const axios = require("axios");
 
+process.env.IDEMPOTENCY_STORE = "memory";
 function withEnv(values, fn) {
   const keys = Object.keys(values);
   const backup = {};
@@ -219,7 +220,7 @@ test("job-enabled flow creates and updates job exactly once", async () => {
       });
 
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const { server, baseUrl } = await startHttp(serverModule.app);
@@ -348,7 +349,7 @@ test("horizon-enabled flow creates horizon order and writes back SORD", async ()
       });
 
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const { server, baseUrl } = await startHttp(serverModule.app);
@@ -410,7 +411,7 @@ test("real express pipeline validates HMAC using raw request bytes", async () =>
       });
 
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const payload = createValidPayload();
@@ -508,7 +509,7 @@ test("idempotency returns stored result without duplicate downstream API calls",
       });
 
       const serverModule = loadServerFresh();
-      serverModule.resetIdempotencyStateForTests();
+      await serverModule.resetIdempotencyStateForTests();
       serverModule.setReferenceDataForTests(createReferenceData());
 
       const payload = createValidPayload();
@@ -546,3 +547,4 @@ test("idempotency returns stored result without duplicate downstream API calls",
     }
   );
 });
+

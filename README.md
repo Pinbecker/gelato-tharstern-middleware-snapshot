@@ -13,7 +13,7 @@ node server.js
 Send a test payload:
 
 ```bash
-node Tools/trigger-test.js
+node tools/webhook/trigger-test.js
 ```
 
 Run checks:
@@ -31,6 +31,8 @@ Gelato
   | webhook (POST /gelato-webhook)
   v
 Middleware (Node / Express)
+  |
+  +-- Redis (durable idempotency + stage checkpoints)
   |
   +-- Tharstern API
   |     +-- Create Estimate
@@ -53,10 +55,11 @@ Teams notifications (optional success/failure alerts)
 - `src/services/webhook-service.js`: orchestration/business flow.
 - `src/clients/`: outbound integrations (Tharstern, Horizon, Teams).
 - `src/data/reference-data.js`: mapping/reference data load and resolution.
+- `src/data/idempotency-store.js`: durable idempotency backend (Redis) with checkpoint persistence.
 - `server.js` / `app.js` / `horizon-opxml.js`: compatibility wrappers preserving existing entrypoints/import paths.
 - `Mappings/`: product/press/paper/size mappings.
 - `Reference_Data/`: paper library used for mapping resolution.
-- `Tools/`: helper scripts for paper data and webhook testing.
+- `tools/`: helper scripts for paper data and webhook testing.
 - `tests/`: unit and integration tests.
 
 ## Runtime Modes
@@ -77,8 +80,17 @@ Controlled via `ENABLE_THARSTERN_ESTIMATE`, `ENABLE_THARSTERN_JOB`, and `ENABLE_
 
 - Enable webhook auth (`ENABLE_WEBHOOK_AUTH=true` with token or HMAC secret).
 - Enable idempotency (`ENABLE_IDEMPOTENCY=true`).
+- Use Redis-backed idempotency in production (`IDEMPOTENCY_STORE=redis`).
 - Keep verbose payload logs off in production (`LOG_VERBOSE_PAYLOADS=false`).
 - Do not commit live `.env` values.
+
+## Durable Idempotency Behavior
+
+- Webhook state is persisted as `received` -> `in_progress` -> `succeeded` / `failed`.
+- The idempotency record is acquired before any downstream side effects.
+- Duplicate while `in_progress` returns `409` + `Retry-After` with `code: IDEMPOTENCY_IN_PROGRESS`.
+- Duplicate after `succeeded` returns stored success payload with `duplicate: true`.
+- Checkpoints are persisted for estimate/job/horizon/write-back so retries resume instead of creating duplicates.
 
 ## Documentation
 

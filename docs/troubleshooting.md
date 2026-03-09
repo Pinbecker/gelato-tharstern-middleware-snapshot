@@ -93,13 +93,26 @@ Fix:
 - verify flag + URL
 - inspect `teams_alert_failed` logs
 
-## Duplicate handling not preserved after restart
+## Duplicate request returned HTTP `409`
 
 Cause:
 
-- idempotency cache is in-memory only
+- request with the same idempotency key is currently `in_progress`
 
 Fix:
 
-- expected behavior today
-- move idempotency to shared store for durability
+- retry after the `Retry-After` value
+- check current stage in logs (`IDEMPOTENCY_IN_PROGRESS`)
+
+## Redis idempotency store errors on startup
+
+Cause:
+
+- Redis container not running/healthy
+- invalid `IDEMPOTENCY_REDIS_URL`
+
+Fix:
+
+- `docker compose ps` and confirm `redis` is running
+- inspect `docker compose logs redis`
+- verify `.env` / Compose overrides for `IDEMPOTENCY_STORE` and `IDEMPOTENCY_REDIS_URL`

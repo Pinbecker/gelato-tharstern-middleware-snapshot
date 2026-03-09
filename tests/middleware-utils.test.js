@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
 
+process.env.IDEMPOTENCY_STORE = "memory";
+
 const {
   envTrue,
   verifyWebhookAuth,
@@ -9,7 +11,7 @@ const {
   buildEstimateNoteText,
   resetIdempotencyStateForTests
 } = require("../server");
-const { parseCsvLine } = require("../Tools/convert-papers");
+const { parseCsvLine } = require("../tools/paper/convert-papers");
 
 function withEnv(values, fn) {
   const keys = Object.keys(values);
@@ -140,6 +142,6 @@ test("parseCsvLine handles quoted commas and escaped quotes", () => {
   assert.deepEqual(parsed2[0], "He said \"Hello\"");
 });
 
-test("idempotency test helper resets state", () => {
-  assert.doesNotThrow(() => resetIdempotencyStateForTests());
+test("idempotency test helper resets state", async () => {
+  await assert.doesNotReject(() => resetIdempotencyStateForTests());
 });

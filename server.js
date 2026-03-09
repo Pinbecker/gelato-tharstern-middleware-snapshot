@@ -9,7 +9,10 @@ for (const key of Object.keys(require.cache)) {
 const serverModule = require("./src/server");
 
 if (require.main === module) {
-  serverModule.startServer();
+  Promise.resolve(serverModule.startServer()).catch((err) => {
+    console.error(err?.stack || err?.message || String(err));
+    process.exit(1);
+  });
 }
 
 module.exports = serverModule;

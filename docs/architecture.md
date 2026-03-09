@@ -12,7 +12,7 @@ It receives a Gelato payload, maps it to Tharstern, and optionally extends the f
 
 1. Receive webhook.
 2. Optionally authenticate webhook (token or HMAC).
-3. Optionally enforce idempotency (in-memory cache).
+3. Optionally enforce durable idempotency (Redis-backed state + lease).
 4. Validate payload and map first estimate/product.
 5. Create Tharstern estimate.
 6. Optionally add estimate note from metadata.
@@ -52,8 +52,9 @@ Typical success response includes:
 
 When idempotency is enabled:
 
-- completed duplicate -> returns cached payload plus `duplicate: true`
-- in-flight duplicate -> returns `status: "duplicate_in_progress"`
+- completed duplicate -> returns stored success payload plus `duplicate: true`
+- in-flight duplicate -> returns HTTP `409` with `code: "IDEMPOTENCY_IN_PROGRESS"` and `Retry-After`
+- retry after partial failure -> resumes from persisted stage checkpoints
 
 ## Security Model
 
@@ -67,7 +68,6 @@ If auth is enabled but no secret/token is configured, requests fail.
 
 ## Known Technical Constraints
 
-- Idempotency is in-memory only (lost on restart, not shared across replicas).
+- External API calls are still synchronous in request lifecycle (no background queue yet).
 - Mappings and paper data are loaded at startup only.
 - No dedicated health endpoint at present.
-- External processing is synchronous inside the webhook request lifecycle.
