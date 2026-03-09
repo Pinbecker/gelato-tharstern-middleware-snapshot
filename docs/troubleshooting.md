@@ -35,6 +35,17 @@ Fix:
 - add aliases to `Mappings/PressMap.json`
 - restart middleware
 
+## `PART_MAPPING_MISSING`
+
+Cause:
+
+- one or more incoming product parts had no `ProductTypePartID` mapping in `Mappings/ProductMap.json`
+
+Fix:
+
+- add missing part mappings under the relevant product SKU in `ProductMap.json`
+- restart middleware
+
 ## `paper_map_missing_entry` / `paper_map_code_not_in_library`
 
 Cause:
@@ -74,12 +85,13 @@ Fix:
 
 Cause:
 
-- accepted write but lookup by `customerReference` returned nothing yet
+- accepted write but lookup by `customerReference` stayed empty through bounded polling attempts
 
 Fix:
 
 - verify generated `buyersOrderNumber`
 - validate Horizon lookup/filter behavior for environment
+- re-send the same webhook after Horizon order visibility catches up; pre-check now prevents duplicate OPXML posting when an order already exists
 
 ## Teams alerts not arriving
 

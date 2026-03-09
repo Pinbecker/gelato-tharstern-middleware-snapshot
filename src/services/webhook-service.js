@@ -603,7 +603,15 @@ async function handleGelatoWebhook(req, res) {
 
         const gelatoSku = product.productSku;
         const jobTitle = payload.jobName || `Gelato ${payload.estimateNumber || "Order"} - ${gelatoSku}`;
-        const customerCode = payload?.customer?.accountIdentifier || "ORB001";
+        const customerCode = String(payload?.customer?.accountIdentifier || "").trim();
+        if (!customerCode) {
+            logEvent("warn", "payload_validation_failed", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                reason: "missing_customer_account_identifier"
+            });
+            throw new ValidationError("Invalid payload: customer.accountIdentifier is required");
+        }
 
         const artworkInfo = getGelatoMetadataValue(payload, "artwork-information");
         const internalInstructions = getGelatoMetadataValue(payload, "internal-instructions");
@@ -640,12 +648,16 @@ async function handleGelatoWebhook(req, res) {
             };
         }
 
+        const unmappedPartSkus = [];
         const tharsternParts = product.parts.map(part => {
             const partSku = part.productSku;
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
             const tharsternPartID = partEntry ? mapping.Parts[partEntry] : null;
 
-            if (!tharsternPartID) return null;
+            if (!tharsternPartID) {
+                unmappedPartSkus.push(String(partSku || "UNKNOWN_PART"));
+                return null;
+            }
 
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
@@ -688,6 +700,19 @@ async function handleGelatoWebhook(req, res) {
             if (tharsternPressName) partObj.SpecificPress = tharsternPressName;
             return partObj;
         }).filter(p => p !== null);
+
+        if (unmappedPartSkus.length > 0) {
+            const uniqueUnmappedSkus = [...new Set(unmappedPartSkus)];
+            logEvent("warn", "part_mapping_missing", {
+                requestId,
+                estimateNumber: payload?.estimateNumber ?? null,
+                gelatoSku,
+                unmappedPartSkus: uniqueUnmappedSkus
+            });
+            throw new ValidationError(
+                `PART_MAPPING_MISSING: Missing Tharstern part mapping for SKU(s): ${uniqueUnmappedSkus.join(", ")}`
+            );
+        }
 
         const isNotepad = gelatoSku === 'notepads';
         const anyPartNeedsBackingBoard = product.parts?.some(p =>
@@ -1176,7 +1201,7 @@ async function handleGelatoWebhook(req, res) {
             `EstimateNumber: ${payload?.estimateNumber ?? "UNKNOWN"}\n` +
             `EstimateRef: ${notifyEstimateRef ?? "UNKNOWN"}\n` +
             `JobNo: ${notifyJobNo ?? "UNKNOWN"}\n` +
-            `Customer: ${payload?.customer?.accountIdentifier ?? "ORB001"}\n` +
+            `Customer: ${String(payload?.customer?.accountIdentifier || "").trim() || "UNKNOWN"}\n` +
             `Title: ${payload?.jobName ?? "UNKNOWN"}\n` +
             `Error: ${error.message}\n` +
             (problems ? `Problems: ${problems}\n` : "");

@@ -277,6 +277,89 @@ test("webhook auth token blocks unauthorized requests", async () => {
   );
 });
 
+test("unmapped part SKU fails validation and no estimate is created", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "false",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      payload.estimate[0].products[0].parts[0].productSku = "part-unmapped";
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        assert.equal(response.status, 400);
+        const text = await response.text();
+        assert.match(text, /PART_MAPPING_MISSING/);
+        assert.match(text, /part-unmapped/);
+        assert.equal(mocked.counts.token, 0);
+        assert.equal(mocked.counts.estimate, 0);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
+test("missing customer account identifier fails validation and no estimate is created", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "false",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow();
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      payload.customer = { accountIdentifier: "   " };
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        assert.equal(response.status, 400);
+        const text = await response.text();
+        assert.match(text, /customer\.accountIdentifier is required/);
+        assert.equal(mocked.counts.token, 0);
+        assert.equal(mocked.counts.estimate, 0);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
 test("idempotency returns duplicate marker on replayed payload", async () => {
   await withEnv(
     {

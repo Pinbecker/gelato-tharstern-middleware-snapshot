@@ -6,6 +6,12 @@ const querystring = require("querystring");
 const HORIZON_TIMEOUT_MS = Number(process.env.HORIZON_TIMEOUT_MS) > 0
   ? Number(process.env.HORIZON_TIMEOUT_MS)
   : 15000;
+const HORIZON_LOOKUP_MAX_ATTEMPTS = Number(process.env.HORIZON_LOOKUP_MAX_ATTEMPTS) > 0
+  ? Number(process.env.HORIZON_LOOKUP_MAX_ATTEMPTS)
+  : 4;
+const HORIZON_LOOKUP_BACKOFF_MS = Number(process.env.HORIZON_LOOKUP_BACKOFF_MS) > 0
+  ? Number(process.env.HORIZON_LOOKUP_BACKOFF_MS)
+  : 500;
 
 // Horizon OPXML integration used by the middleware.
 
@@ -15,6 +21,10 @@ function isAxiosTimeoutError(err) {
 
 function buildTimeoutMessage(target, timeoutMs) {
   return `[Timeout] ${target} timed out after ${timeoutMs}ms`;
+}
+
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function requireEnv(name) {
@@ -145,6 +155,17 @@ async function findOrderByCustomerReferenceV2(baseUrl, headers, { customerRefere
   if (list.length < 1) return null;
 
   return list[0];
+}
+
+async function findOrderByCustomerReferenceWithPolling(baseUrl, headers, { customerReference, customerId }) {
+  for (let attempt = 1; attempt <= HORIZON_LOOKUP_MAX_ATTEMPTS; attempt += 1) {
+    const found = await findOrderByCustomerReferenceV2(baseUrl, headers, { customerReference, customerId });
+    if (found) return found;
+    if (attempt < HORIZON_LOOKUP_MAX_ATTEMPTS) {
+      await waitMs(HORIZON_LOOKUP_BACKOFF_MS * attempt);
+    }
+  }
+  return null;
 }
 
 function selectMainAddress(addresses) {
@@ -299,6 +320,23 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
   const invoiceParty = main.name || trader.name || trader.code;
   const deliveryParty = invoiceParty;
 
+  // Recovery safety: if this reference already exists, do not post OPXML again.
+  const existing = await findOrderByCustomerReferenceV2(baseUrl, headers, {
+    customerReference: buyersOrderNumber,
+    customerId: trader.id
+  });
+
+  if (existing?.reference) {
+    return {
+      enabled: true,
+      status: "created",
+      customerId: trader.id,
+      mainAddressId: main.id,
+      sordRef: existing.reference,
+      orderId: existing.id || null
+    };
+  }
+
   const opxml = buildOpxml({
     traderCode,
     traderName: trader.name || traderCode,
@@ -315,8 +353,8 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
 
   await postOpxmlV1(baseUrl, headers, opxml);
 
-  // Resolve the created order reference from customerReference.
-  const found = await findOrderByCustomerReferenceV2(baseUrl, headers, {
+  // Resolve created order reference with bounded polling for eventual consistency.
+  const found = await findOrderByCustomerReferenceWithPolling(baseUrl, headers, {
     customerReference: buyersOrderNumber,
     customerId: trader.id
   });
@@ -327,7 +365,8 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
   if (!sordRef) {
     throw new Error(
       `Horizon OPXML posted (204) but SORD reference lookup failed. ` +
-      `No order found for customerReference="${buyersOrderNumber}" customerId=${trader.id}`
+      `No order found for customerReference="${buyersOrderNumber}" customerId=${trader.id} ` +
+      `after ${HORIZON_LOOKUP_MAX_ATTEMPTS} lookup attempts`
     );
   }
 

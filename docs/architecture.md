@@ -39,8 +39,8 @@ The current implementation processes:
 
 - `payload.estimate[0]`
 - `payload.estimate[0].products[0]`
-
-If `customer.accountIdentifier` is missing, it falls back to `ORB001`.
+- `payload.customer.accountIdentifier` is required (missing/blank fails validation)
+- every incoming product part must map to a Tharstern part ID (missing mappings fail validation)
 
 ## Response Notes
 
@@ -55,6 +55,11 @@ When idempotency is enabled:
 - completed duplicate -> returns stored success payload plus `duplicate: true`
 - in-flight duplicate -> returns HTTP `409` with `code: "IDEMPOTENCY_IN_PROGRESS"` and `Retry-After`
 - retry after partial failure -> resumes from persisted stage checkpoints
+
+When Horizon is enabled:
+
+- the service checks existing orders by `customerReference` (`buyersOrderNumber`) before posting OPXML
+- after OPXML `204`, it performs bounded lookup polling before treating lookup as failed
 
 ## Security Model
 

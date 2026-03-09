@@ -266,7 +266,8 @@ test("horizon-enabled flow creates horizon order and writes back SORD", async ()
       const counts = {
         horizonPostOrder: 0,
         jobUpdateInitial: 0,
-        jobUpdateWriteback: 0
+        jobUpdateWriteback: 0,
+        horizonOrderLookups: 0
       };
 
       const restoreAxios = mockAxios({
@@ -310,6 +311,10 @@ test("horizon-enabled flow creates horizon order and writes back SORD", async ()
             };
           }
           if (s.includes("/api/v2/Orders")) {
+            counts.horizonOrderLookups += 1;
+            if (counts.horizonOrderLookups === 1) {
+              return { data: { responseData: [] } };
+            }
             return {
               data: {
                 responseData: [
@@ -369,6 +374,159 @@ test("horizon-enabled flow creates horizon order and writes back SORD", async ()
         assert.equal(body.horizonResult.sordRef, "SORD-12345");
 
         assert.equal(counts.horizonPostOrder, 1);
+        assert.equal(counts.horizonOrderLookups, 2);
+        assert.equal(counts.jobUpdateInitial, 1);
+        assert.equal(counts.jobUpdateWriteback, 1);
+      } finally {
+        await stopHttp(server);
+        restoreAxios();
+      }
+    }
+  );
+});
+
+test("horizon recovery pre-check avoids duplicate OPXML post after delayed lookup failure", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "true",
+      ENABLE_HORIZON: "true",
+      THARSTERN_BASEURL: "http://tharstern.local",
+      HORIZON_BASEURL: "http://horizon.local",
+      HORIZON_USER: "user",
+      HORIZON_PASS: "pass",
+      HORIZON_DUMMY_PRODUCT: "GELATO_DEFAULT_PRODUCT",
+      HORIZON_COUNTRY_CODE: "GB",
+      HORIZON_LOOKUP_MAX_ATTEMPTS: "2",
+      HORIZON_LOOKUP_BACKOFF_MS: "1"
+    },
+    async () => {
+      const counts = {
+        token: 0,
+        estimate: 0,
+        jobCreate: 0,
+        jobUpdateInitial: 0,
+        jobUpdateWriteback: 0,
+        horizonPostOrder: 0,
+        horizonOrderLookups: 0
+      };
+
+      const restoreAxios = mockAxios({
+        get: async (url) => {
+          const s = String(url);
+          if (s.includes("/api/authentication/GenerateAPIToken")) {
+            counts.token += 1;
+            return { data: { Details: { Token: "TOKEN" } } };
+          }
+          if (s.includes("/api/Trader/GetTraderByCode/")) {
+            return {
+              data: {
+                ID: 501,
+                Code: "CUST01",
+                Name: "Customer A",
+                Address1: "1 Test Road",
+                Address2: "",
+                Address3: "",
+                Town: "TestTown",
+                County: "TestCounty",
+                PostCode: "TE1 1ST"
+              }
+            };
+          }
+          if (s.includes("/api/v2/CustomerAddresses")) {
+            return {
+              data: {
+                responseData: [
+                  {
+                    id: 901,
+                    mainAddress: true,
+                    name: "Customer A",
+                    addressLine1: "1 Test Road",
+                    addressLine2: "",
+                    addressLine3: "",
+                    town: "TestTown",
+                    county: "TestCounty",
+                    postcode: "TE1 1ST"
+                  }
+                ]
+              }
+            };
+          }
+          if (s.includes("/api/v2/Orders")) {
+            counts.horizonOrderLookups += 1;
+            if (counts.horizonOrderLookups <= 3) {
+              return { data: { responseData: [] } };
+            }
+            return {
+              data: {
+                responseData: [
+                  {
+                    id: 7001,
+                    reference: "SORD-12345"
+                  }
+                ]
+              }
+            };
+          }
+          throw new Error(`Unexpected axios.get URL: ${url}`);
+        },
+        post: async (url, body) => {
+          const s = String(url);
+          if (s.includes("/api/estrequest")) {
+            counts.estimate += 1;
+            return { data: { Details: { Estimate: { ID: 1001, EstimateRef: "EST-1001" } } } };
+          }
+          if (s.includes("/api/job/createfromestimate")) {
+            counts.jobCreate += 1;
+            return { data: { Details: { Job: { ID: 2001, JobNo: "JOB-2001" } } } };
+          }
+          if (s.includes("/api/job/update")) {
+            if (body && Object.prototype.hasOwnProperty.call(body, "CustomerRef1")) {
+              counts.jobUpdateWriteback += 1;
+              assert.equal(body.CustomerRef1, "SORD-12345");
+            } else {
+              counts.jobUpdateInitial += 1;
+            }
+            return { data: { Details: { Result: { Success: true } } } };
+          }
+          if (s.includes("/api/OPXMLOrder/PostOPXMLOrder")) {
+            counts.horizonPostOrder += 1;
+            return { status: 204, data: "" };
+          }
+          throw new Error(`Unexpected axios.post URL: ${url}`);
+        }
+      });
+
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const first = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(first.status, 500);
+
+        const second = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        assert.equal(second.status, 200);
+        const body = await second.json();
+        assert.equal(body.horizonResult.sordRef, "SORD-12345");
+
+        assert.equal(counts.horizonPostOrder, 1);
+        assert.equal(counts.horizonOrderLookups, 4);
+        assert.equal(counts.estimate, 1);
+        assert.equal(counts.jobCreate, 1);
         assert.equal(counts.jobUpdateInitial, 1);
         assert.equal(counts.jobUpdateWriteback, 1);
       } finally {

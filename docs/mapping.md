@@ -38,6 +38,8 @@ If a SKU is missing from product map, the request fails with `Unknown SKU`.
 - Tharstern `ProductTypeID`
 - `Parts` mappings from Gelato part name -> Tharstern `ProductTypePartID`
 
+If any incoming part cannot be mapped to a `ProductTypePartID`, the request fails with `PART_MAPPING_MISSING`.
+
 ## Size Mapping
 
 - If `finishedSize` exists and is not `Custom Size`, the service checks `SizeMap.json` first and then falls back to raw size string.
