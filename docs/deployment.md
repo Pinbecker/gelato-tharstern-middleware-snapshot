@@ -35,7 +35,7 @@ npm test
 `docker-compose.yml` defines:
 
 - `redis` (durable idempotency store with AOF persistence)
-- `gelato-bridge` (Node app on internal port `3101`)
+- `gelato-bridge` (Node app on internal port `3101`, healthchecked via `/readyz`)
 - `caddy` (TLS termination on `3100`, reverse proxy to app)
 
 Start:
@@ -79,7 +79,7 @@ Typical cycle:
 2. Validate `.env` and mounted data paths
 3. `docker compose up -d --build`
 4. Verify health:
-   - `docker compose ps` shows `redis`, `gelato-bridge`, `caddy` as running
+   - `docker compose ps` shows `redis`, `gelato-bridge`, `caddy` as running and `gelato-bridge` health as `healthy`
    - `docker compose logs --tail=100 redis` contains `Ready to accept connections`
    - `docker compose logs --tail=200 gelato-bridge` shows startup and no idempotency store errors
 5. Run controlled test webhook

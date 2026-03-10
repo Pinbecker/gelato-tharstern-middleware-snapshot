@@ -9,6 +9,7 @@ let productMap = {};
 let pressMap = {};
 let paperMap = {};
 let sizeMap = {};
+let dataLoaded = false;
 
 function parseJsonWithBom(filePath) {
   const buffer = fs.readFileSync(filePath);
@@ -48,7 +49,9 @@ function loadData(logEvent) {
         sizeMappings: Object.keys(sizeMap).length
       });
     }
+    dataLoaded = true;
   } catch (e) {
+    dataLoaded = false;
     if (typeof logEvent === "function") {
       logEvent("error", "reference_data_load_failed", { message: e.message });
     }
@@ -93,6 +96,7 @@ function setReferenceDataForTests(data = {}) {
   if (data.pressMap && typeof data.pressMap === "object") pressMap = data.pressMap;
   if (data.paperMap && typeof data.paperMap === "object") paperMap = data.paperMap;
   if (data.sizeMap && typeof data.sizeMap === "object") sizeMap = data.sizeMap;
+  dataLoaded = true;
 }
 
 function getProductMap() {
@@ -107,11 +111,16 @@ function getSizeMap() {
   return sizeMap;
 }
 
+function isDataLoaded() {
+  return dataLoaded;
+}
+
 module.exports = {
   loadData,
   findPaperCode,
   setReferenceDataForTests,
   getProductMap,
   getPressMap,
-  getSizeMap
+  getSizeMap,
+  isDataLoaded
 };

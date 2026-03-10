@@ -325,6 +325,28 @@ function loadData() {
     referenceData.loadData(logEvent);
 }
 
+async function getReadinessStatus() {
+    if (!referenceData.isDataLoaded()) {
+        return { ready: false, reason: "reference_data_not_loaded" };
+    }
+
+    if (isIdempotencyEnabled()) {
+        if (typeof idempotencyStore.checkHealth === "function") {
+            const health = await idempotencyStore.checkHealth();
+            if (!health?.ok) {
+                return {
+                    ready: false,
+                    reason: health?.reason || "idempotency_store_unhealthy"
+                };
+            }
+        } else {
+            return { ready: false, reason: "idempotency_healthcheck_unavailable" };
+        }
+    }
+
+    return { ready: true };
+}
+
 function safeJsonForLogs(obj, maxChars = 20000) {
     let s;
     try {
@@ -1320,6 +1342,7 @@ module.exports = {
     handleGelatoWebhook,
     initializeRuntime,
     loadData,
+    getReadinessStatus,
     logEvent,
     envTrue,
     safeJsonForLogs,

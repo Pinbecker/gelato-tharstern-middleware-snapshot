@@ -54,6 +54,10 @@ class MemoryIdempotencyStore {
 
   async initialize() {}
 
+  async checkHealth() {
+    return { ok: true, backend: "memory" };
+  }
+
   _cleanupExpired(key, record) {
     if (!record || !this.ttlMs || !isTerminalState(record.state)) return;
     const updated = Date.parse(record.updatedAtIso || "");
@@ -217,6 +221,25 @@ class RedisIdempotencyStore {
       }
     })();
     return this.initPromise;
+  }
+
+  async checkHealth() {
+    try {
+      await this._ensureReady();
+      const pong = await this.client.ping();
+      return {
+        ok: pong === "PONG",
+        backend: "redis",
+        reason: pong === "PONG" ? null : "redis_ping_unexpected"
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        backend: "redis",
+        reason: "redis_unreachable",
+        message: err.message
+      };
+    }
   }
 
   async _ensureReady() {

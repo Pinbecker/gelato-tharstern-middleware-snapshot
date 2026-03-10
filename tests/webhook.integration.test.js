@@ -193,6 +193,69 @@ async function stopHttp(server) {
   });
 }
 
+test("healthz returns 200 when app is running", async () => {
+  await withEnv(
+    {
+      ENABLE_IDEMPOTENCY: "false"
+    },
+    async () => {
+      const serverModule = loadServerFresh();
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/healthz`);
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.equal(body.status, "ok");
+      } finally {
+        await stopHttp(server);
+      }
+    }
+  );
+});
+
+test("readyz returns 503 when reference data is not loaded", async () => {
+  await withEnv(
+    {
+      ENABLE_IDEMPOTENCY: "false"
+    },
+    async () => {
+      const serverModule = loadServerFresh();
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/readyz`);
+        assert.equal(response.status, 503);
+        const body = await response.json();
+        assert.equal(body.status, "not_ready");
+        assert.equal(body.reason, "reference_data_not_loaded");
+      } finally {
+        await stopHttp(server);
+      }
+    }
+  );
+});
+
+test("readyz returns 200 when readiness prerequisites are met", async () => {
+  await withEnv(
+    {
+      ENABLE_IDEMPOTENCY: "false"
+    },
+    async () => {
+      const serverModule = loadServerFresh();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/readyz`);
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.equal(body.status, "ready");
+      } finally {
+        await stopHttp(server);
+      }
+    }
+  );
+});
+
 test("webhook returns estimate response on happy path", async () => {
   await withEnv(
     {

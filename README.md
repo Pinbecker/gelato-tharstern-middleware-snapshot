@@ -70,6 +70,11 @@ Teams notifications (optional success/failure alerts)
 
 Controlled via `ENABLE_THARSTERN_ESTIMATE`, `ENABLE_THARSTERN_JOB`, and `ENABLE_HORIZON`.
 
+## Health Endpoints
+
+- `GET /healthz`: liveness (process/server up)
+- `GET /readyz`: readiness (reference data loaded, and idempotency store healthy when idempotency is enabled)
+
 ## Entrypoint Policy
 
 - `node server.js` is the official startup command.
@@ -83,6 +88,12 @@ Controlled via `ENABLE_THARSTERN_ESTIMATE`, `ENABLE_THARSTERN_JOB`, and `ENABLE_
 - Use Redis-backed idempotency in production (`IDEMPOTENCY_STORE=redis`).
 - Keep verbose payload logs off in production (`LOG_VERBOSE_PAYLOADS=false`).
 - Do not commit live `.env` values.
+
+## Docker Health State
+
+- `docker-compose.yml` now includes a `gelato-bridge` healthcheck against `/readyz`.
+- Deployment flow is unchanged: `git pull` then `docker compose up -d --build`.
+- After deploy, run `docker compose ps` to confirm service health (`healthy`/`unhealthy`).
 
 ## Durable Idempotency Behavior
 

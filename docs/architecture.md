@@ -2,9 +2,11 @@
 
 ## Service Summary
 
-The middleware exposes one webhook endpoint:
+The middleware exposes:
 
 - `POST /gelato-webhook`
+- `GET /healthz` (liveness)
+- `GET /readyz` (readiness)
 
 It receives a Gelato payload, maps it to Tharstern, and optionally extends the flow into Horizon.
 
@@ -76,4 +78,4 @@ If auth is enabled but no secret/token is configured, requests fail.
 
 - External API calls are still synchronous in request lifecycle (no background queue yet).
 - Mappings and paper data are loaded at startup only.
-- No dedicated health endpoint at present.
+- Readiness intentionally checks only local prerequisites (reference data + idempotency store health when enabled), not live downstream availability of Tharstern/Horizon/Teams.
