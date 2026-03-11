@@ -456,8 +456,8 @@ function isRetryableFailure(error) {
     }
     return true;
 }
-function findPaperCode(gelatoString) {
-    return referenceData.findPaperCode(gelatoString, logEvent);
+function findPaperCode(gelatoString, context = {}) {
+    return referenceData.findPaperCode(gelatoString, logEvent, context);
 }
 
 function getAttribute(attributes, key) {
@@ -743,26 +743,74 @@ async function handleGelatoWebhook(req, res) {
             title: jobTitle
         });
 
+        const requestLogContext = {
+            requestId,
+            estimateNumber: payload?.estimateNumber ?? null,
+            gelatoSku
+        };
+
         const productMap = referenceData.getProductMap();
         const mapping = productMap[gelatoSku];
-        if (!mapping) throw new Error(`Unknown SKU: ${gelatoSku}`);
+        if (!mapping) {
+            logEvent("warn", "product_mapping_missing", {
+                ...requestLogContext,
+                stage: "product_mapping",
+                gelatoSku
+            });
+            throw new Error(`Unknown SKU: ${gelatoSku}`);
+        }
+
+        logEvent("info", "product_mapping_resolved", {
+            ...requestLogContext,
+            stage: "product_mapping",
+            productTypeId: mapping.ProductTypeID
+        });
 
         const gelatoSize = getAttribute(product.attributes, 'finishedSize');
         let tharsternSize;
 
         if (gelatoSize && gelatoSize !== "Custom Size") {
-            const mappedSize = referenceData.getSizeMap()[gelatoSize] || gelatoSize;
+            const mappedSizeFromMap = referenceData.getSizeMap()[gelatoSize];
+            const mappedSize = mappedSizeFromMap || gelatoSize;
             tharsternSize = { "Code": mappedSize };
+            logEvent("info", "size_resolved", {
+                ...requestLogContext,
+                stage: "size_resolution",
+                originalSize: gelatoSize,
+                resolvedSize: mappedSize,
+                reason: mappedSizeFromMap ? "size_map_match" : "size_passthrough"
+            });
         } else {
+            const width = parseFloat(getAttribute(product.attributes, 'finishedWidth'));
+            const depth = parseFloat(getAttribute(product.attributes, 'finishedHeight'));
             tharsternSize = {
-                "Width": parseFloat(getAttribute(product.attributes, 'finishedWidth')),
-                "Depth": parseFloat(getAttribute(product.attributes, 'finishedHeight'))
+                "Width": width,
+                "Depth": depth
             };
+            logEvent("info", "size_resolved", {
+                ...requestLogContext,
+                stage: "size_resolution",
+                originalSize: gelatoSize || null,
+                resolvedSize: null,
+                width: Number.isNaN(width) ? null : width,
+                depth: Number.isNaN(depth) ? null : depth,
+                reason: "custom_dimensions"
+            });
         }
 
         const unmappedPartSkus = [];
+        const pageCounts = [];
+        let paperFallbackUsed = false;
         const tharsternParts = product.parts.map(part => {
             const partSku = part.productSku;
+            const partName = part?.name || null;
+            const partLogContext = {
+                ...requestLogContext,
+                stage: "part_mapping",
+                partSku: partSku || null,
+                partName
+            };
+
             const partEntry = Object.keys(mapping.Parts).find(key => key.toLowerCase() === partSku.toLowerCase());
             const tharsternPartID = partEntry ? mapping.Parts[partEntry] : null;
 
@@ -770,6 +818,11 @@ async function handleGelatoWebhook(req, res) {
                 unmappedPartSkus.push(String(partSku || "UNKNOWN_PART"));
                 return null;
             }
+
+            logEvent("info", "part_mapping_resolved", {
+                ...partLogContext,
+                tharsternPartId: parseInt(tharsternPartID)
+            });
 
             const bleedValue = parseFloat(getAttribute(part.attributes, 'bleed')) || 0;
             const hasBleed = bleedValue > 0;
@@ -781,12 +834,27 @@ async function handleGelatoWebhook(req, res) {
             const gPages = getAttribute(part.attributes, 'pageCount');
             const gLeaves = getAttribute(part.attributes, 'leaves');
             const finalPageCount = gLeaves ? (parseInt(gLeaves) * 2) : parseInt(gPages || 2);
+            pageCounts.push(finalPageCount);
 
             const substrateStep = part.productionSteps.find(s => s.machineType === 'substrate');
-            const paperCode = findPaperCode(getAttribute(substrateStep?.attributes, 'substrateName'));
+            const substrateName = getAttribute(substrateStep?.attributes, 'substrateName');
+            const paperResolution = findPaperCode(substrateName, {
+                ...partLogContext,
+                stage: "paper_resolution"
+            });
+            const paperCode = paperResolution.code;
+            if (paperResolution.fallbackUsed) {
+                paperFallbackUsed = true;
+            }
 
             const gelatoMachineName = getGelatoPressMachineName(part, product);
             const tharsternPressName = referenceData.getPressMap()[gelatoMachineName] || null;
+            logEvent("info", "press_mapping_resolved", {
+                ...partLogContext,
+                stage: "press_resolution",
+                machineName: gelatoMachineName || null,
+                resolvedPress: tharsternPressName || null
+            });
 
             const colourRaw = getAttribute(part.attributes, 'color') || "4/4";
             const [front, back] = colourRaw.split('/').map(Number);
@@ -819,6 +887,7 @@ async function handleGelatoWebhook(req, res) {
                 requestId,
                 estimateNumber: payload?.estimateNumber ?? null,
                 gelatoSku,
+                stage: "part_mapping",
                 unmappedPartSkus: uniqueUnmappedSkus
             });
             throw new ValidationError(
@@ -859,6 +928,13 @@ async function handleGelatoWebhook(req, res) {
                 const missingPart = tharsternParts[missingIndex];
                 const missingPartId = missingPart?.ProductTypePartID;
                 const productLevelMachineName = getGelatoPressMachineName(null, product);
+                logEvent("warn", "press_mapping_missing", {
+                    ...requestLogContext,
+                    stage: "press_resolution",
+                    missingPartIndex: missingIndex,
+                    missingProductTypePartId: missingPartId ?? null,
+                    productLevelMachineName: productLevelMachineName || null
+                });
 
                 throw new Error(
                     `PRESS_MAPPING_MISSING: Tharstern requires SpecificPress on all parts when any part has it. ` +
@@ -880,6 +956,30 @@ async function handleGelatoWebhook(req, res) {
             "RequiredDateTime": new Date(Date.now() + 86400000).toISOString(),
             "Parts": tharsternParts
         };
+
+        const paperCodesUsed = [...new Set(tharsternParts.map(part => part.PaperCode).filter(Boolean))];
+        const pressCodesUsed = [...new Set(tharsternParts.map(part => part.SpecificPress).filter(Boolean))];
+        const quantity = parseInt(estimate.quantity);
+        const pageCountSummary = pageCounts.length > 0
+            ? {
+                min: Math.min(...pageCounts),
+                max: Math.max(...pageCounts),
+                total: pageCounts.reduce((sum, value) => sum + value, 0)
+            }
+            : null;
+
+        logEvent("info", "tharstern_estimate_payload_summary", {
+            ...requestLogContext,
+            stage: "tharstern_estimate_payload",
+            productTypeId: mapping.ProductTypeID,
+            partsCount: tharsternParts.length,
+            paperCodesUsed,
+            pressCodesUsed,
+            resolvedSize: tharsternSize?.Code ?? null,
+            quantity: Number.isNaN(quantity) ? null : quantity,
+            pageCountSummary,
+            paperFallbackUsed
+        });
 
         logEvent("info", "tharstern_estimate_start", {
             requestId,

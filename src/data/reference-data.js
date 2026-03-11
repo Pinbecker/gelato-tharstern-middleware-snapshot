@@ -59,35 +59,96 @@ function loadData(logEvent) {
   }
 }
 
-function findPaperCode(gelatoString, logEvent) {
-  if (!gelatoString) return "PAP_DEFAULT";
+function buildPaperContextMeta(context, extra = {}) {
+  return {
+    requestId: context?.requestId ?? null,
+    estimateNumber: context?.estimateNumber ?? null,
+    gelatoSku: context?.gelatoSku ?? null,
+    stage: context?.stage ?? null,
+    partSku: context?.partSku ?? null,
+    partName: context?.partName ?? null,
+    ...extra
+  };
+}
+
+function findPaperCode(gelatoString, logEvent, context = {}) {
+  const substrateName = gelatoString || null;
+
+  if (!gelatoString) {
+    const resolvedPaperCode = "PAP_DEFAULT";
+    if (typeof logEvent === "function") {
+      logEvent("warn", "paper_code_fallback", buildPaperContextMeta(context, {
+        substrateName,
+        mappedCode: null,
+        resolvedPaperCode,
+        fallbackUsed: true,
+        reason: "paper_map_missing_entry"
+      }));
+    }
+    return {
+      code: resolvedPaperCode,
+      mappedCode: null,
+      fallbackUsed: true,
+      reason: "paper_map_missing_entry"
+    };
+  }
 
   const entry = paperMap[gelatoString];
   if (!entry || !entry.tharsternCode) {
     if (typeof logEvent === "function") {
-      logEvent("warn", "paper_map_missing_entry", {
-        gelatoString,
-        fallback: "PAP_DEFAULT"
-      });
+      logEvent("warn", "paper_code_fallback", buildPaperContextMeta(context, {
+        substrateName,
+        mappedCode: null,
+        resolvedPaperCode: "PAP_DEFAULT",
+        fallbackUsed: true,
+        reason: "paper_map_missing_entry"
+      }));
     }
-    return "PAP_DEFAULT";
+    return {
+      code: "PAP_DEFAULT",
+      mappedCode: null,
+      fallbackUsed: true,
+      reason: "paper_map_missing_entry"
+    };
   }
 
   const mapCode = entry.tharsternCode;
   const libraryMatch = libraryPapers.find((p) => p.Code && p.Code.includes(mapCode));
 
   if (libraryMatch) {
-    return libraryMatch.Code;
+    if (typeof logEvent === "function") {
+      logEvent("info", "paper_code_resolved", buildPaperContextMeta(context, {
+        substrateName,
+        mappedCode: mapCode,
+        resolvedPaperCode: libraryMatch.Code,
+        fallbackUsed: false,
+        reason: "exact_match"
+      }));
+    }
+    return {
+      code: libraryMatch.Code,
+      mappedCode: mapCode,
+      fallbackUsed: false,
+      reason: "exact_match"
+    };
   }
 
   if (typeof logEvent === "function") {
-    logEvent("warn", "paper_map_code_not_in_library", {
-      mapCode,
-      fallback: "PAP_DEFAULT"
-    });
+    logEvent("warn", "paper_code_fallback", buildPaperContextMeta(context, {
+      substrateName,
+      mappedCode: mapCode,
+      resolvedPaperCode: "PAP_DEFAULT",
+      fallbackUsed: true,
+      reason: "paper_map_code_not_in_library"
+    }));
   }
 
-  return "PAP_DEFAULT";
+  return {
+    code: "PAP_DEFAULT",
+    mappedCode: mapCode,
+    fallbackUsed: true,
+    reason: "paper_map_code_not_in_library"
+  };
 }
 
 function setReferenceDataForTests(data = {}) {
