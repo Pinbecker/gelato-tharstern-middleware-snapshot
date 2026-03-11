@@ -308,16 +308,47 @@ function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, j
     );
 }
 
-async function notifySuccessIfEnabled({ payload, estimateRef, jobNo, customerCode, jobTitle }) {
-    if (!envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) return;
-    await sendTeamsText({
-        text: buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle }),
+function sendTeamsNotification({ text }) {
+    return sendTeamsText({
+        text,
         enabled: envTrue("ENABLE_TEAMS_ALERTS", false),
         webhookUrl: process.env.TEAMS_WEBHOOK_URL,
         timeoutMs: ALERT_TIMEOUT_MS,
         logEvent,
         safeJsonForLogs,
         maskSecretUrl
+    });
+}
+
+function notifySuccessBestEffort({
+    payload,
+    estimateRef,
+    jobNo,
+    customerCode,
+    jobTitle,
+    requestId,
+    idempotencyKey
+}) {
+    if (!envTrue("TEAMS_NOTIFY_ON_SUCCESS", false)) return;
+
+    let text;
+    try {
+        text = buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, jobTitle });
+    } catch (err) {
+        logEvent("warn", "teams_success_alert_message_build_failed", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            message: err?.message || String(err)
+        });
+        return;
+    }
+
+    void sendTeamsNotification({ text }).catch((err) => {
+        logEvent("warn", "teams_success_alert_dispatch_unhandled_error", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            message: err?.message || String(err)
+        });
     });
 }
 
@@ -484,13 +515,6 @@ async function handleGelatoWebhook(req, res) {
     };
 
     const respondSuccess = async ({ responsePayload, estimateRef, jobNo, customerCode, jobTitle }) => {
-        await notifySuccessIfEnabled({
-            payload,
-            estimateRef,
-            jobNo,
-            customerCode,
-            jobTitle
-        });
         await markIdempotencySucceeded({
             idempotencyKey,
             requestId,
@@ -516,7 +540,18 @@ async function handleGelatoWebhook(req, res) {
             jobNo: jobNo ?? null,
             durationMs: Date.now() - startedAtMs
         });
-        return res.status(200).json(responsePayload);
+
+        const response = res.status(200).json(responsePayload);
+        notifySuccessBestEffort({
+            payload,
+            estimateRef,
+            jobNo,
+            customerCode,
+            jobTitle,
+            requestId,
+            idempotencyKey
+        });
+        return response;
     };
 
     try {
@@ -1284,15 +1319,16 @@ async function handleGelatoWebhook(req, res) {
             `Error: ${error.message}\n` +
             (problems ? `Problems: ${problems}\n` : "");
 
-        await sendTeamsText({
-            text: msg,
-            enabled: envTrue("ENABLE_TEAMS_ALERTS", false),
-            webhookUrl: process.env.TEAMS_WEBHOOK_URL,
-            timeoutMs: ALERT_TIMEOUT_MS,
-            logEvent,
-            safeJsonForLogs,
-            maskSecretUrl
-        });
+        try {
+            await sendTeamsNotification({ text: msg });
+        } catch (teamsErr) {
+            logEvent("warn", "teams_failure_alert_dispatch_unhandled_error", {
+                requestId,
+                idempotencyKey,
+                stage: notifyStage,
+                message: teamsErr?.message || String(teamsErr)
+            });
+        }
 
         const statusCode = error instanceof ValidationError ? 400 : 500;
         const failureBody = {

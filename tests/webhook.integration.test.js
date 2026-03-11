@@ -103,13 +103,15 @@ function mockAxiosForWebhookFlow(options = {}) {
   const {
     sequentialEstimates = false,
     estimateDelayMs = 0,
-    failEstimateNoteOnce = false
+    failEstimateNoteOnce = false,
+    teamsDelayMs = 0,
+    failTeams = false
   } = options;
   const originalGet = axios.get;
   const originalPost = axios.post;
   let estimateCounter = 1000;
   let noteFailuresRemaining = failEstimateNoteOnce ? 1 : 0;
-  const counts = { token: 0, estimate: 0, notes: 0 };
+  const counts = { token: 0, estimate: 0, notes: 0, teams: 0 };
 
   axios.get = async (url) => {
     if (String(url).includes("/api/authentication/GenerateAPIToken")) {
@@ -161,6 +163,15 @@ function mockAxiosForWebhookFlow(options = {}) {
       return { data: { Details: { Result: { Success: true } } } };
     }
     if (String(url).includes("powerautomate")) {
+      counts.teams += 1;
+      if (teamsDelayMs > 0) {
+        await waitMs(teamsDelayMs);
+      }
+      if (failTeams) {
+        const err = new Error("Simulated Teams delivery failure");
+        err.response = { status: 500, data: { message: "simulated teams failure" } };
+        throw err;
+      }
       return { data: { ok: true } };
     }
     throw new Error(`Unexpected axios.post URL: ${url}`);
@@ -295,6 +306,55 @@ test("webhook returns estimate response on happy path", async () => {
   );
 });
 
+test("success workflow remains 200 when Teams success notify is slow and fails", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "true",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "true",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const teamsDelayMs = 600;
+      const mocked = mockAxiosForWebhookFlow({ teamsDelayMs, failTeams: true });
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const startedAt = Date.now();
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(createValidPayload())
+        });
+        const durationMs = Date.now() - startedAt;
+
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.equal(body.estimateId, 1001);
+        assert.equal(body.estimateRef, "EST-1001");
+        assert.ok(
+          durationMs < 450,
+          `Expected success response to remain off Teams critical path, got ${durationMs}ms`
+        );
+        assert.equal(mocked.counts.teams, 1);
+
+        await waitMs(teamsDelayMs + 50);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
 test("webhook auth token blocks unauthorized requests", async () => {
   await withEnv(
     {
@@ -415,6 +475,50 @@ test("missing customer account identifier fails validation and no estimate is cr
         assert.match(text, /customer\.accountIdentifier is required/);
         assert.equal(mocked.counts.token, 0);
         assert.equal(mocked.counts.estimate, 0);
+      } finally {
+        await stopHttp(server);
+        mocked.restore();
+      }
+    }
+  );
+});
+
+test("failure response preserves original error when Teams failure notify also fails", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "false",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local"
+    },
+    async () => {
+      const mocked = mockAxiosForWebhookFlow({ failTeams: true });
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const payload = createValidPayload();
+      payload.customer = { accountIdentifier: "   " };
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        assert.equal(response.status, 400);
+        const text = await response.text();
+        assert.match(text, /customer\.accountIdentifier is required/);
+        assert.equal(mocked.counts.token, 0);
+        assert.equal(mocked.counts.estimate, 0);
+        assert.equal(mocked.counts.teams, 1);
       } finally {
         await stopHttp(server);
         mocked.restore();
