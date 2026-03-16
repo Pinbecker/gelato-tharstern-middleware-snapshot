@@ -1,41 +1,45 @@
 {
   "schemaVersion": "v1",
-  "jobId": "14db696a-e824-4c8e-ad25-a2bbc4aa8159",
-  "attemptId": "569cefa6-6cb2-4539-bf91-5a936717a64a",
-  "quoteId": "943763bc-8c07-445f-88c7-bb5fea79ffff",
-  "jobName": "Langshott Manor 4pp A5 Wedding Price List Est Estimate 65382 LP Test",
-  "estimateNumber": 539,
+  "jobId": "1026e48b-0753-4dd2-9662-dd778c34ea6a",
+  "attemptId": "41f92e95-0570-4fe5-80b1-f1e141ab60d1",
+  "quoteId": "6836ddcd-7a39-4425-aead-9fd6ec8d682c",
+  "jobName": "A3 notepads, 50 leaves no backing board",
+  "estimateNumber": 633,
   "estimate": [
     {
-      "estimateId": "0941a77a-5136-45f2-8415-a5a84d3735ff",
+      "estimateId": "bad1e23e-4a32-4b4f-8d74-bd76532ef5a6",
       "status": "draft",
-      "quantity": 250,
+      "quantity": 500,
       "pricing": {
-        "price": 92.32,
-        "totalPrice": 92.32,
+        "price": 2821.88,
+        "totalPrice": 2821.88,
         "rebates": 0,
         "rebateValue": 0
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "folded-leaflets",
+          "productSku": "notepads",
           "attributes": [
             {
               "key": "finishedSize",
-              "value": "A5"
+              "value": "A3"
             },
             {
               "key": "finishedSizeOrientation",
               "value": "Portrait"
             },
             {
+              "key": "fscClaim",
+              "value": false
+            },
+            {
               "key": "finishedWidth",
-              "value": 148
+              "value": 297
             },
             {
               "key": "finishedHeight",
-              "value": 210
+              "value": 420
             },
             {
               "key": "gutterGrindOff",
@@ -66,12 +70,12 @@
               "value": 0
             },
             {
-              "key": "productName",
-              "value": "Folded Leaflets"
+              "key": "bindingType",
+              "value": "Pad Glue"
             },
             {
-              "key": "totalWeight",
-              "value": 3.89
+              "key": "productName",
+              "value": "Notepads"
             },
             {
               "key": "spineWidth",
@@ -84,12 +88,34 @@
             {
               "key": "tags",
               "value": [
-                "digital"
+                "litho"
               ]
             },
             {
               "key": "isDigital",
-              "value": true
+              "value": false
+            }
+          ],
+          "productionSteps": [
+            {
+              "machineName": "Hand Gluing (Includes Seperating Time)",
+              "machineType": "bind",
+              "attributes": [
+                {
+                  "key": "price",
+                  "value": 166.26003591666665
+                }
+              ]
+            },
+            {
+              "machineName": "Collation (Notepads)  (Printed SRA2 Litho, SRA3 when Collating)",
+              "machineType": "collate_notepads_lithosra2_1upcollation",
+              "attributes": [
+                {
+                  "key": "price",
+                  "value": 51.675000000000004
+                }
+              ]
             }
           ],
           "parts": [
@@ -97,16 +123,20 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "pageCount",
-                  "value": "4 panel (Half fold)"
+                  "key": "bindingEdge",
+                  "value": "Short Edge"
                 },
                 {
-                  "key": "laminationCoverage",
-                  "value": "N/A"
+                  "key": "backingBoardIncluded",
+                  "value": "Yes"
                 },
                 {
                   "key": "color",
                   "value": "4/4"
+                },
+                {
+                  "key": "leaves",
+                  "value": "50"
                 },
                 {
                   "key": "bleed",
@@ -114,55 +144,55 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 153
+                  "value": 13030
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 5
+                      "value": 46.57483568075118
                     }
                   ]
                 },
                 {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "uncoated-250-450x320"
+                      "value": "silk-130-640x450"
                     },
                     {
                       "key": "substrateCoat",
-                      "value": "Uncoated"
+                      "value": "Silk"
                     },
                     {
                       "key": "substrateName",
-                      "value": "Coral Digital    SRA3    250G/SM"
+                      "value": "Essential Silk    SRA2    130G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 450
+                      "value": 640
                     },
                     {
                       "key": "substrateHeight",
-                      "value": 320
+                      "value": 450
                     },
                     {
                       "key": "substrateWeight",
-                      "value": 250
+                      "value": 130
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.287
+                      "value": 0.111
                     },
                     {
                       "key": "price",
-                      "value": 10.062809999999999
+                      "value": 825.42444
                     }
                   ]
                 },
@@ -172,54 +202,28 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 6.2
+                      "value": 21.8
                     }
                   ],
                   "tags": [
-                    "digital"
+                    "litho"
                   ]
                 },
                 {
-                  "machineName": "Duplofold DC-446",
-                  "machineType": "fold",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 3.8544
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Duplofold DC-446",
-                  "machineType": "crease",
-                  "attributes": [
-                    {
-                      "key": "price",
-                      "value": 10.40375
-                    }
-                  ],
-                  "tags": [
-                    "digital"
-                  ]
-                },
-                {
-                  "machineName": "Xerox Iridesse",
+                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 0.13334328358208955
+                      "value": 2.7926720285969617
                     },
                     {
                       "key": "price",
-                      "value": 17.37171671641791
+                      "value": 474.17648317157466
                     }
                   ],
                   "tags": [
-                    "digital"
+                    "litho"
                   ]
                 }
               ]
@@ -230,58 +234,23 @@
     }
   ],
   "customer": {
-    "id": "0d569ba5-edc3-4b2e-9459-3dab4b932b50",
-    "name": "The Alexander Hotel Collection",
-    "customerReferenceId": "uto001",
+    "id": "d1de999d-d9d0-4f06-b947-7233420a36c9",
+    "name": "First Circle Packaging Limited",
+    "customerReferenceId": "fir015",
     "currency": "GBP",
-    "accountIdentifier": "UTO001",
+    "accountIdentifier": "FIR015",
     "defaultVatRate": 20,
     "paymentTerms": 30
   },
   "createdBy": {
-    "name": "Lorraine Phillips",
-    "email": "lphillips@tbsg.co.uk"
+    "name": "Daniel Coakes",
+    "email": "dcoakes@tbsg.co.uk"
   },
   "sentBy": {
     "name": "Daniel Coakes",
     "email": "dcoakes@tbsg.co.uk"
   },
-  "delivery": {
-    "shipments": [
-      {
-        "destination": "Domestic",
-        "deliveryTime": "Standard",
-        "deliveryMethod": "Next day working day",
-        "products": [
-          {
-            "productSku": "shipment-packages",
-            "attributes": [
-              {
-                "key": "delivery-package",
-                "value": "12x9x3"
-              },
-              {
-                "key": "itemsPerPackage",
-                "value": 310
-              },
-              {
-                "key": "delivery-quantity",
-                "value": 1
-              },
-              {
-                "key": "packagingType",
-                "value": "12x9x3"
-              },
-              {
-                "key": "delivery-packageQuantity",
-                "value": 1
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
+  "delivery": {},
   "metadata": [
     {
       "key": "currency",
@@ -293,16 +262,24 @@
     },
     {
       "key": "artwork-information",
-      "value": "test artwork"
+      "value": "fds"
+    },
+    {
+      "key": "delivery-address",
+      "value": "fds"
+    },
+    {
+      "key": "recipient-contact-name",
+      "value": "fds"
     },
     {
       "key": "internal-instructions",
-      "value": "And here"
+      "value": ""
     },
     {
       "key": "notes-for-customer",
-      "value": "Notes Here"
+      "value": ""
     }
   ],
-  "created": "2026-03-05T12:53:50.011433Z"
+  "created": "2026-03-16T10:32:15.478988Z"
 }

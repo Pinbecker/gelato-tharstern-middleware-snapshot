@@ -112,6 +112,7 @@ function mockAxiosForWebhookFlow(options = {}) {
   let estimateCounter = 1000;
   let noteFailuresRemaining = failEstimateNoteOnce ? 1 : 0;
   const counts = { token: 0, estimate: 0, notes: 0, teams: 0 };
+  const teamsMessages = [];
 
   axios.get = async (url) => {
     if (String(url).includes("/api/authentication/GenerateAPIToken")) {
@@ -121,7 +122,7 @@ function mockAxiosForWebhookFlow(options = {}) {
     throw new Error(`Unexpected axios.get URL: ${url}`);
   };
 
-  axios.post = async (url) => {
+  axios.post = async (url, data) => {
     if (String(url).includes("/api/estrequest")) {
       counts.estimate += 1;
       if (estimateDelayMs > 0) {
@@ -164,6 +165,7 @@ function mockAxiosForWebhookFlow(options = {}) {
     }
     if (String(url).includes("powerautomate")) {
       counts.teams += 1;
+      teamsMessages.push(typeof data?.text === "string" ? data.text : "");
       if (teamsDelayMs > 0) {
         await waitMs(teamsDelayMs);
       }
@@ -179,6 +181,7 @@ function mockAxiosForWebhookFlow(options = {}) {
 
   return {
     counts,
+    teamsMessages,
     restore: () => {
       axios.get = originalGet;
       axios.post = originalPost;
@@ -532,7 +535,9 @@ test("missing customer account identifier is retryable after corrected resend wi
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -584,7 +589,9 @@ test("unmapped part mapping failure is retryable after corrected resend with sam
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -638,7 +645,9 @@ test("invalid webhook auth remains non-retryable and replays failure for same id
       WEBHOOK_AUTH_TOKEN: "correct-token",
       WEBHOOK_HMAC_SECRET: "",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -681,6 +690,16 @@ test("invalid webhook auth remains non-retryable and replays failure for same id
         assert.equal(secondBody.duplicate, true);
         assert.equal(secondBody.retryable, false);
         assert.equal(typeof secondBody.idempotencyKey, "string");
+        await waitMs(20);
+        assert.equal(mocked.counts.teams, 1);
+        assert.ok(
+          mocked.teamsMessages.some((msg) =>
+            msg.includes("Middleware IDEMPOTENCY REPLAY - duplicate request already failed terminally")
+          )
+        );
+        assert.ok(
+          mocked.teamsMessages.some((msg) => msg.includes(`IdempotencyKey: ${secondBody.idempotencyKey}`))
+        );
 
         assert.equal(mocked.counts.token, 0);
         assert.equal(mocked.counts.estimate, 0);
@@ -697,7 +716,9 @@ test("idempotency returns duplicate marker on replayed payload", async () => {
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -730,6 +751,16 @@ test("idempotency returns duplicate marker on replayed payload", async () => {
         const secondBody = await second.json();
         assert.equal(secondBody.duplicate, true);
         assert.equal(typeof secondBody.idempotencyKey, "string");
+        await waitMs(20);
+        assert.equal(mocked.counts.teams, 1);
+        assert.ok(
+          mocked.teamsMessages.some((msg) =>
+            msg.includes("Middleware IDEMPOTENCY REPLAY - duplicate request already succeeded")
+          )
+        );
+        assert.ok(
+          mocked.teamsMessages.some((msg) => msg.includes(`IdempotencyKey: ${secondBody.idempotencyKey}`))
+        );
       } finally {
         await stopHttp(server);
         mocked.restore();
@@ -743,7 +774,9 @@ test("duplicate while original is in progress returns retriable non-success", as
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -777,6 +810,16 @@ test("duplicate while original is in progress returns retriable non-success", as
         const duplicateBody = await duplicate.json();
         assert.equal(duplicateBody.code, "IDEMPOTENCY_IN_PROGRESS");
         assert.equal(duplicateBody.retryable, true);
+        await waitMs(20);
+        assert.equal(mocked.counts.teams, 1);
+        assert.ok(
+          mocked.teamsMessages.some((msg) =>
+            msg.includes("Middleware IDEMPOTENCY BLOCKED - request already in progress")
+          )
+        );
+        assert.ok(
+          mocked.teamsMessages.some((msg) => msg.includes("RetryAfterSeconds: 5"))
+        );
 
         const firstResponse = await firstRequest;
         assert.equal(firstResponse.status, 200);
@@ -795,7 +838,9 @@ test("partial failure resumes from durable checkpoint without duplicate estimate
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",
@@ -846,7 +891,9 @@ test("concurrent different webhooks all succeed", async () => {
     {
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
-      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_TEAMS_ALERTS: "true",
+      TEAMS_NOTIFY_ON_SUCCESS: "false",
+      TEAMS_WEBHOOK_URL: "https://example.powerautomate.local/flow",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "false",
       ENABLE_HORIZON: "false",

@@ -308,6 +308,72 @@ function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, j
     );
 }
 
+function getPrimaryGelatoSku(payload) {
+    return payload?.estimate?.[0]?.products?.[0]?.productSku || null;
+}
+
+function buildIdempotencyInProgressBlockedAlertMessage({
+    requestId,
+    idempotencyKey,
+    estimateNumber,
+    gelatoSku,
+    retryAfterSeconds,
+    lastStage
+}) {
+    return (
+        `Middleware IDEMPOTENCY BLOCKED - request already in progress\n` +
+        `RequestId: ${requestId}\n` +
+        `IdempotencyKey: ${idempotencyKey ?? "UNKNOWN"}\n` +
+        `EstimateNumber: ${estimateNumber ?? "UNKNOWN"}\n` +
+        `GelatoSku: ${gelatoSku ?? "UNKNOWN"}\n` +
+        `Outcome: idempotency_in_progress_blocked\n` +
+        `RetryAfterSeconds: ${retryAfterSeconds ?? "UNKNOWN"}\n` +
+        `LastStage: ${lastStage ?? "UNKNOWN"}`
+    );
+}
+
+function buildIdempotencySuccessReplayedAlertMessage({
+    requestId,
+    idempotencyKey,
+    estimateNumber,
+    gelatoSku,
+    replayStatus,
+    lastStage
+}) {
+    return (
+        `Middleware IDEMPOTENCY REPLAY - duplicate request already succeeded\n` +
+        `RequestId: ${requestId}\n` +
+        `IdempotencyKey: ${idempotencyKey ?? "UNKNOWN"}\n` +
+        `EstimateNumber: ${estimateNumber ?? "UNKNOWN"}\n` +
+        `GelatoSku: ${gelatoSku ?? "UNKNOWN"}\n` +
+        `Outcome: idempotency_success_replayed\n` +
+        `ReplayType: stored_success\n` +
+        `StoredStatusCode: ${replayStatus ?? "UNKNOWN"}\n` +
+        `LastStage: ${lastStage ?? "UNKNOWN"}`
+    );
+}
+
+function buildIdempotencyTerminalFailureReplayedAlertMessage({
+    requestId,
+    idempotencyKey,
+    estimateNumber,
+    gelatoSku,
+    replayStatus,
+    lastStage
+}) {
+    return (
+        `Middleware IDEMPOTENCY REPLAY - duplicate request already failed terminally\n` +
+        `RequestId: ${requestId}\n` +
+        `IdempotencyKey: ${idempotencyKey ?? "UNKNOWN"}\n` +
+        `EstimateNumber: ${estimateNumber ?? "UNKNOWN"}\n` +
+        `GelatoSku: ${gelatoSku ?? "UNKNOWN"}\n` +
+        `Outcome: idempotency_terminal_failure_replayed\n` +
+        `ReplayType: stored_failure\n` +
+        `StoredStatusCode: ${replayStatus ?? "UNKNOWN"}\n` +
+        `LastStage: ${lastStage ?? "UNKNOWN"}`
+    );
+}
+
 function sendTeamsNotification({ text }) {
     return sendTeamsText({
         text,
@@ -317,6 +383,26 @@ function sendTeamsNotification({ text }) {
         logEvent,
         safeJsonForLogs,
         maskSecretUrl
+    });
+}
+
+function notifyIdempotencyOutcomeBestEffort({
+    text,
+    requestId,
+    idempotencyKey,
+    estimateNumber,
+    gelatoSku,
+    outcome
+}) {
+    void sendTeamsNotification({ text }).catch((err) => {
+        logEvent("warn", "teams_idempotency_alert_dispatch_unhandled_error", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            estimateNumber: estimateNumber ?? null,
+            gelatoSku: gelatoSku ?? null,
+            outcome,
+            message: err?.message || String(err)
+        });
     });
 }
 
@@ -581,6 +667,31 @@ async function handleGelatoWebhook(req, res) {
                     ) {
                         const replayStatus = lease.record?.finalStatusCode || authStatus;
                         const replayBody = lease.record?.finalResponseBody || authBody;
+                        const gelatoSku = getPrimaryGelatoSku(payload);
+                        const lastStage = lease.record?.lastStage || null;
+                        logEvent("warn", "webhook_auth_duplicate_replay_failure", {
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber: payload?.estimateNumber ?? null,
+                            gelatoSku,
+                            statusCode: replayStatus,
+                            lastStage
+                        });
+                        notifyIdempotencyOutcomeBestEffort({
+                            text: buildIdempotencyTerminalFailureReplayedAlertMessage({
+                                requestId,
+                                idempotencyKey,
+                                estimateNumber: payload?.estimateNumber ?? null,
+                                gelatoSku,
+                                replayStatus,
+                                lastStage
+                            }),
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber: payload?.estimateNumber ?? null,
+                            gelatoSku,
+                            outcome: "idempotency_terminal_failure_replayed"
+                        });
                         return res.status(replayStatus).json({
                             ...replayBody,
                             duplicate: true,
@@ -622,14 +733,34 @@ async function handleGelatoWebhook(req, res) {
             idempotencyKey = buildIdempotencyKey(payload);
 
             if (idempotencyKey) {
+                const estimateNumber = payload?.estimateNumber ?? null;
+                const gelatoSku = getPrimaryGelatoSku(payload);
                 const lease = await acquireIdempotencyLease({ idempotencyKey, requestId });
                 if (lease.type === "replay_success") {
                     const replayStatus = lease.record?.finalStatusCode || 200;
                     const replayBody = lease.record?.finalResponseBody || {};
+                    const lastStage = lease.record?.lastStage || null;
                     logEvent("warn", "webhook_duplicate_skipped", {
                         requestId,
                         idempotencyKey,
-                        estimateNumber: payload?.estimateNumber ?? null
+                        estimateNumber,
+                        gelatoSku,
+                        lastStage
+                    });
+                    notifyIdempotencyOutcomeBestEffort({
+                        text: buildIdempotencySuccessReplayedAlertMessage({
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber,
+                            gelatoSku,
+                            replayStatus,
+                            lastStage
+                        }),
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber,
+                        gelatoSku,
+                        outcome: "idempotency_success_replayed"
                     });
 
                     if (replayStatus >= 200 && replayStatus < 300) {
@@ -651,11 +782,29 @@ async function handleGelatoWebhook(req, res) {
                 if (lease.type === "replay_failure") {
                     const replayStatus = lease.record?.finalStatusCode || 400;
                     const replayBody = lease.record?.finalResponseBody || { error: "Webhook previously failed" };
+                    const lastStage = lease.record?.lastStage || null;
                     logEvent("warn", "webhook_duplicate_replay_failure", {
                         requestId,
                         idempotencyKey,
-                        estimateNumber: payload?.estimateNumber ?? null,
-                        statusCode: replayStatus
+                        estimateNumber,
+                        gelatoSku,
+                        statusCode: replayStatus,
+                        lastStage
+                    });
+                    notifyIdempotencyOutcomeBestEffort({
+                        text: buildIdempotencyTerminalFailureReplayedAlertMessage({
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber,
+                            gelatoSku,
+                            replayStatus,
+                            lastStage
+                        }),
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber,
+                        gelatoSku,
+                        outcome: "idempotency_terminal_failure_replayed"
                     });
                     return res.status(replayStatus).json({
                         ...replayBody,
@@ -666,12 +815,32 @@ async function handleGelatoWebhook(req, res) {
                 }
 
                 if (lease.type === "duplicate_in_progress") {
+                    const duplicateResponse = lease.response;
+                    const retryAfterSeconds = duplicateResponse?.body?.retryAfterSeconds ?? IDEMPOTENCY_RETRY_AFTER_SECONDS;
+                    const lastStage = duplicateResponse?.body?.lastStage || null;
                     logEvent("warn", "webhook_duplicate_in_flight", {
                         requestId,
                         idempotencyKey,
-                        estimateNumber: payload?.estimateNumber ?? null
+                        estimateNumber,
+                        gelatoSku,
+                        retryAfterSeconds,
+                        lastStage
                     });
-                    const duplicateResponse = lease.response;
+                    notifyIdempotencyOutcomeBestEffort({
+                        text: buildIdempotencyInProgressBlockedAlertMessage({
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber,
+                            gelatoSku,
+                            retryAfterSeconds,
+                            lastStage
+                        }),
+                        requestId,
+                        idempotencyKey,
+                        estimateNumber,
+                        gelatoSku,
+                        outcome: "idempotency_in_progress_blocked"
+                    });
                     for (const [name, value] of Object.entries(duplicateResponse.headers || {})) {
                         res.set(name, value);
                     }
