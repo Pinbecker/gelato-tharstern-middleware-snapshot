@@ -501,16 +501,26 @@ function getGelatoMetadataValue(payload, key) {
     try { return String(val).trim(); } catch { return ""; }
 }
 
-function buildEstimateNoteText({ artworkInfo, internalInstructions, notesForCustomer }) {
+function buildEstimateNoteText({
+    artworkInfo,
+    internalInstructions,
+    notesForCustomer,
+    deliveryAddress,
+    recipientContactName
+}) {
     const a = (artworkInfo || "").trim();
     const i = (internalInstructions || "").trim();
     const n = (notesForCustomer || "").trim();
+    const d = (deliveryAddress || "").trim();
+    const r = (recipientContactName || "").trim();
 
-    if (!a && !i && !n) return "";
+    if (!a && !i && !n && !d && !r) return "";
 
     const artworkBlock = a ? a : "No artwork information";
     const internalBlock = i ? i : "No internal instructions";
     const customerBlock = n ? n : "No notes for customer";
+    const deliveryBlock = d ? d : "No delivery address provided";
+    const recipientBlock = r ? r : "No recipient contact name provided";
 
     return [
         "Artwork Information:",
@@ -520,7 +530,13 @@ function buildEstimateNoteText({ artworkInfo, internalInstructions, notesForCust
         internalBlock,
         "",
         "Notes for Customer:",
-        customerBlock
+        customerBlock,
+        "",
+        "Delivery Address:",
+        deliveryBlock,
+        "",
+        "Recipient Contact Name:",
+        recipientBlock
     ].join("\n");
 }
 
@@ -899,11 +915,15 @@ async function handleGelatoWebhook(req, res) {
         const artworkInfo = getGelatoMetadataValue(payload, "artwork-information");
         const internalInstructions = getGelatoMetadataValue(payload, "internal-instructions");
         const notesForCustomer = getGelatoMetadataValue(payload, "notes-for-customer");
+        const deliveryAddress = getGelatoMetadataValue(payload, "delivery-address");
+        const recipientContactName = getGelatoMetadataValue(payload, "recipient-contact-name");
 
         const estimateNoteText = buildEstimateNoteText({
             artworkInfo,
             internalInstructions,
-            notesForCustomer
+            notesForCustomer,
+            deliveryAddress,
+            recipientContactName
         });
 
         logEvent("info", "webhook_mapped_identity", {

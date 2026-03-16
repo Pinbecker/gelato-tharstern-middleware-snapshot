@@ -124,12 +124,31 @@ test("buildEstimateNoteText always keeps section headers when any field is popul
   const note = buildEstimateNoteText({
     artworkInfo: "Front file uploaded",
     internalInstructions: "",
-    notesForCustomer: ""
+    notesForCustomer: "",
+    deliveryAddress: "",
+    recipientContactName: ""
   });
 
   assert.match(note, /Artwork Information:/);
   assert.match(note, /Internal Instructions:/);
   assert.match(note, /Notes for Customer:/);
+  assert.match(note, /Delivery Address:/);
+  assert.match(note, /Recipient Contact Name:/);
+  assert.match(note, /No delivery address provided/);
+  assert.match(note, /No recipient contact name provided/);
+});
+
+test("buildEstimateNoteText appends delivery and recipient sections", () => {
+  const note = buildEstimateNoteText({
+    artworkInfo: "Art",
+    internalInstructions: "Instr",
+    notesForCustomer: "Customer",
+    deliveryAddress: "123 Test St",
+    recipientContactName: "Alex Doe"
+  });
+
+  assert.match(note, /Delivery Address:\n123 Test St/);
+  assert.match(note, /Recipient Contact Name:\nAlex Doe/);
 });
 
 test("parseCsvLine handles quoted commas and escaped quotes", () => {
