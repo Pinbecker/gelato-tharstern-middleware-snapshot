@@ -246,6 +246,241 @@ test("job-enabled flow creates and updates job exactly once", async () => {
   );
 });
 
+test("job create timeout reconciles created job and continues downstream", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "false",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "true",
+      ENABLE_HORIZON: "true",
+      THARSTERN_BASEURL: "http://tharstern.local",
+      HORIZON_BASEURL: "http://horizon.local",
+      HORIZON_USER: "user",
+      HORIZON_PASS: "pass",
+      HORIZON_DUMMY_PRODUCT: "GELATO_DEFAULT_PRODUCT",
+      HORIZON_COUNTRY_CODE: "GB",
+      THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS: "3",
+      THARSTERN_JOB_RECONCILE_BACKOFF_MS: "1"
+    },
+    async () => {
+      const counts = {
+        jobCreate: 0,
+        jobUpdateInitial: 0,
+        jobUpdateWriteback: 0,
+        horizonPostOrder: 0,
+        horizonOrderLookups: 0,
+        reconcileAttempts: 0
+      };
+
+      const timeoutError = new Error("Simulated timeout");
+      timeoutError.code = "ECONNABORTED";
+
+      const restoreAxios = mockAxios({
+        get: async (url) => {
+          const s = String(url);
+          if (s.includes("/api/authentication/GenerateAPIToken")) {
+            return { data: { Details: { Token: "TOKEN" } } };
+          }
+          if (s.includes("/api/jobs")) {
+            counts.reconcileAttempts += 1;
+            return {
+              data: {
+                Details: {
+                  Items: counts.reconcileAttempts >= 1
+                    ? [{ ID: 2001, JobNo: "JOB-RECOVERED" }]
+                    : []
+                }
+              }
+            };
+          }
+          if (s.includes("/api/Trader/GetTraderByCode/")) {
+            return {
+              data: {
+                ID: 501,
+                Code: "CUST01",
+                Name: "Customer A",
+                Address1: "1 Test Road",
+                Address2: "",
+                Address3: "",
+                Town: "TestTown",
+                County: "TestCounty",
+                PostCode: "TE1 1ST"
+              }
+            };
+          }
+          if (s.includes("/api/v2/CustomerAddresses")) {
+            return {
+              data: {
+                responseData: [
+                  {
+                    id: 901,
+                    mainAddress: true,
+                    name: "Customer A",
+                    addressLine1: "1 Test Road",
+                    addressLine2: "",
+                    addressLine3: "",
+                    town: "TestTown",
+                    county: "TestCounty",
+                    postcode: "TE1 1ST"
+                  }
+                ]
+              }
+            };
+          }
+          if (s.includes("/api/v2/Orders")) {
+            counts.horizonOrderLookups += 1;
+            if (counts.horizonOrderLookups === 1) {
+              return { data: { responseData: [] } };
+            }
+            return {
+              data: {
+                responseData: [
+                  {
+                    id: 7001,
+                    reference: "SORD-RECOVERED"
+                  }
+                ]
+              }
+            };
+          }
+          throw new Error(`Unexpected axios.get URL: ${url}`);
+        },
+        post: async (url, body) => {
+          const s = String(url);
+          if (s.includes("/api/estrequest")) {
+            return { data: { Details: { Estimate: { ID: 1001, EstimateRef: "EST-1001" } } } };
+          }
+          if (s.includes("/api/job/createfromestimate")) {
+            counts.jobCreate += 1;
+            throw timeoutError;
+          }
+          if (s.includes("/api/job/update")) {
+            if (body && Object.prototype.hasOwnProperty.call(body, "CustomerRef1")) {
+              counts.jobUpdateWriteback += 1;
+              assert.equal(body.CustomerRef1, "SORD-RECOVERED");
+            } else {
+              counts.jobUpdateInitial += 1;
+            }
+            return { data: { Details: { Result: { Success: true } } } };
+          }
+          if (s.includes("/api/OPXMLOrder/PostOPXMLOrder")) {
+            counts.horizonPostOrder += 1;
+            return { status: 204, data: "" };
+          }
+          throw new Error(`Unexpected axios.post URL: ${url}`);
+        }
+      });
+
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(createValidPayload())
+        });
+
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.equal(body.jobId, 2001);
+        assert.equal(body.jobNo, "JOB-RECOVERED");
+        assert.equal(body.horizonResult.status, "created");
+        assert.equal(body.horizonResult.sordRef, "SORD-RECOVERED");
+
+        assert.equal(counts.jobCreate, 1);
+        assert.equal(counts.reconcileAttempts >= 1, true);
+        assert.equal(counts.jobUpdateInitial, 1);
+        assert.equal(counts.jobUpdateWriteback, 1);
+        assert.equal(counts.horizonPostOrder, 1);
+      } finally {
+        await stopHttp(server);
+        restoreAxios();
+      }
+    }
+  );
+});
+
+test("job create timeout fails when reconciliation finds no job", async () => {
+  await withEnv(
+    {
+      ENABLE_WEBHOOK_AUTH: "false",
+      ENABLE_IDEMPOTENCY: "false",
+      ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_THARSTERN_ESTIMATE: "true",
+      ENABLE_THARSTERN_JOB: "true",
+      ENABLE_HORIZON: "false",
+      THARSTERN_BASEURL: "http://tharstern.local",
+      THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS: "2",
+      THARSTERN_JOB_RECONCILE_BACKOFF_MS: "1"
+    },
+    async () => {
+      const counts = {
+        jobCreate: 0,
+        jobUpdateInitial: 0,
+        reconcileAttempts: 0
+      };
+
+      const timeoutError = new Error("Simulated timeout");
+      timeoutError.code = "ECONNABORTED";
+
+      const restoreAxios = mockAxios({
+        get: async (url) => {
+          if (String(url).includes("/api/authentication/GenerateAPIToken")) {
+            return { data: { Details: { Token: "TOKEN" } } };
+          }
+          if (String(url).includes("/api/jobs")) {
+            counts.reconcileAttempts += 1;
+            return { data: { Details: { Items: [] } } };
+          }
+          throw new Error(`Unexpected axios.get URL: ${url}`);
+        },
+        post: async (url) => {
+          if (String(url).includes("/api/estrequest")) {
+            return { data: { Details: { Estimate: { ID: 1001, EstimateRef: "EST-1001" } } } };
+          }
+          if (String(url).includes("/api/job/createfromestimate")) {
+            counts.jobCreate += 1;
+            throw timeoutError;
+          }
+          if (String(url).includes("/api/job/update")) {
+            counts.jobUpdateInitial += 1;
+            return { data: { Details: { Result: { Success: true } } } };
+          }
+          throw new Error(`Unexpected axios.post URL: ${url}`);
+        }
+      });
+
+      const serverModule = loadServerFresh();
+      await serverModule.resetIdempotencyStateForTests();
+      serverModule.setReferenceDataForTests(createReferenceData());
+
+      const { server, baseUrl } = await startHttp(serverModule.app);
+      try {
+        const response = await fetch(`${baseUrl}/gelato-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(createValidPayload())
+        });
+
+        assert.equal(response.status, 500);
+        const text = await response.text();
+        assert.match(text, /Tharstern job creation/);
+        assert.equal(counts.jobCreate, 1);
+        assert.equal(counts.jobUpdateInitial, 0);
+        assert.equal(counts.reconcileAttempts, 2);
+      } finally {
+        await stopHttp(server);
+        restoreAxios();
+      }
+    }
+  );
+});
+
 test("horizon-enabled flow creates horizon order and writes back SORD", async () => {
   await withEnv(
     {

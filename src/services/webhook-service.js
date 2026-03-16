@@ -14,6 +14,8 @@ const {
     LOG_LEVELS,
     LOG_LEVEL,
     THARSTERN_TIMEOUT_MS,
+    THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS,
+    THARSTERN_JOB_RECONCILE_BACKOFF_MS,
     ALERT_TIMEOUT_MS,
     IDEMPOTENCY_STORE,
     IDEMPOTENCY_REDIS_URL,
@@ -1292,6 +1294,7 @@ async function handleGelatoWebhook(req, res) {
         if (!jobId) {
             let jobResponse;
             const jobCreateStart = Date.now();
+            let reconciledJob = null;
             try {
                 notifyStage = "tharstern_job_create";
                 jobResponse = await tharsternClient.createJobFromEstimate({
@@ -1301,42 +1304,97 @@ async function handleGelatoWebhook(req, res) {
                     timeoutMs: THARSTERN_TIMEOUT_MS
                 });
             } catch (err) {
-                const errorMessage = isAxiosTimeoutError(err)
+                const timedOut = isAxiosTimeoutError(err);
+                const errorMessage = timedOut
                     ? buildTimeoutMessage("Tharstern job creation", THARSTERN_TIMEOUT_MS)
                     : err.message;
-                logEvent("error", "tharstern_job_create_failed", {
+
+                logEvent("error", timedOut ? "tharstern_job_create_timed_out" : "tharstern_job_create_failed", {
                     requestId,
                     estimateNumber: payload?.estimateNumber ?? null,
                     estimateId,
+                    estimateRef,
                     durationMs: Date.now() - jobCreateStart,
                     message: errorMessage,
                     status: err?.response?.status ?? null
                 });
-                throw err;
-            }
 
-            const job = jobResponse.data?.Details?.Job ?? null;
-            jobId = job?.ID ?? null;
-            jobNo = job?.JobNo ?? null;
-            notifyJobNo = jobNo;
+                if (!timedOut) {
+                    throw err;
+                }
+
+                const reconcileStartedAt = Date.now();
+                reconciledJob = await tharsternClient.findJobByEstimate({
+                    baseUrl: THARSTERN_URL,
+                    authHeader,
+                    estimateId,
+                    estimateRef,
+                    timeoutMs: THARSTERN_TIMEOUT_MS,
+                    maxAttempts: THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS,
+                    backoffMs: THARSTERN_JOB_RECONCILE_BACKOFF_MS,
+                    logEvent,
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null
+                });
+
+                if (!reconciledJob) {
+                    logEvent("error", "tharstern_job_create_reconciliation_failed", {
+                        requestId,
+                        estimateNumber: payload?.estimateNumber ?? null,
+                        estimateId,
+                        estimateRef,
+                        attemptsUsed: THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS,
+                        durationMs: Date.now() - reconcileStartedAt
+                    });
+                    throw err;
+                }
+
+                jobId = reconciledJob.jobId ?? null;
+                jobNo = reconciledJob.jobNo ?? null;
+                notifyJobNo = jobNo;
+
+                logEvent("info", "tharstern_job_create_recovered_after_timeout", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    estimateId,
+                    estimateRef,
+                    jobId,
+                    jobNo,
+                    attemptsUsed: reconciledJob.attempt ?? null,
+                    durationMs: reconciledJob.durationMs ?? null,
+                    totalDurationMs: Date.now() - jobCreateStart
+                });
+
+                await persistCheckpoint(
+                    { jobId, jobNo },
+                    "tharstern_job_created"
+                );
+            }
 
             if (!jobId) {
-                throw new Error("Job created but JobID missing from response");
+                const job = jobResponse?.data?.Details?.Job ?? null;
+                jobId = job?.ID ?? null;
+                jobNo = job?.JobNo ?? null;
+                notifyJobNo = jobNo;
+
+                if (!jobId) {
+                    throw new Error("Job created but JobID missing from response");
+                }
+
+                logEvent("info", "tharstern_job_create_success", {
+                    requestId,
+                    estimateNumber: payload?.estimateNumber ?? null,
+                    estimateId,
+                    jobId,
+                    jobNo,
+                    durationMs: Date.now() - jobCreateStart
+                });
+
+                await persistCheckpoint(
+                    { jobId, jobNo },
+                    "tharstern_job_created"
+                );
             }
-
-            logEvent("info", "tharstern_job_create_success", {
-                requestId,
-                estimateNumber: payload?.estimateNumber ?? null,
-                estimateId,
-                jobId,
-                jobNo,
-                durationMs: Date.now() - jobCreateStart
-            });
-
-            await persistCheckpoint(
-                { jobId, jobNo },
-                "tharstern_job_created"
-            );
         } else {
             logEvent("info", "tharstern_job_resume_from_checkpoint", {
                 requestId,

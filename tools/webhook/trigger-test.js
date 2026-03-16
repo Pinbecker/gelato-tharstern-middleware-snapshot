@@ -6,7 +6,7 @@ const URL = "http://localhost:3100/gelato-webhook";
 const PAYLOAD_FILE = path.join(__dirname, "../../tests/fixtures/Payload-Test.json");
 const ALERT_TIMEOUT_MS = Number(process.env.ALERT_TIMEOUT_MS) > 0
   ? Number(process.env.ALERT_TIMEOUT_MS)
-  : 35000;
+  : 55000;
 
 function isAxiosTimeoutError(err) {
   return err?.code === "ECONNABORTED";

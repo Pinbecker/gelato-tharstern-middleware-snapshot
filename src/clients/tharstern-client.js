@@ -70,6 +70,109 @@ async function createJobFromEstimate({ baseUrl, authHeader, estimateId, timeoutM
   });
 }
 
+async function findJobByEstimate({
+  baseUrl,
+  authHeader,
+  estimateId,
+  estimateRef,
+  timeoutMs,
+  maxAttempts = 3,
+  backoffMs = 1500,
+  logEvent,
+  requestId,
+  estimateNumber
+}) {
+  if (!estimateId && !estimateRef) {
+    throw new Error("findJobByEstimate requires estimateId or estimateRef");
+  }
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const startedAt = Date.now();
+    try {
+      const res = await axios.get(`${baseUrl}/api/jobs`, {
+        headers: tharsternHeaders(authHeader),
+        params: {
+          estimateId: estimateId ?? undefined,
+          estimateRef: estimateRef ?? undefined,
+          jobCheckOnly: true,
+          paging_startIndex: 0,
+          paging_numberOfRecords: 5
+        },
+        timeout: timeoutMs
+      });
+
+      const jobs =
+        res.data?.Details?.Items ||
+        res.data?.Details?.Jobs ||
+        res.data?.Jobs ||
+        res.data?.items ||
+        [];
+
+      const job = Array.isArray(jobs) ? jobs[0] : null;
+      const jobId = job?.ID || job?.JobID || job?.JobId || null;
+      const jobNo = job?.JobNo || job?.JobNumber || job?.JobNoFormatted || null;
+
+      if (jobId || jobNo) {
+        if (typeof logEvent === "function") {
+          logEvent("info", "tharstern_job_reconcile_found", {
+            requestId,
+            estimateNumber: estimateNumber ?? null,
+            estimateId: estimateId ?? null,
+            estimateRef: estimateRef ?? null,
+            jobId,
+            jobNo,
+            attempt,
+            durationMs: Date.now() - startedAt
+          });
+        }
+        return { jobId, jobNo, attempt, durationMs: Date.now() - startedAt };
+      }
+
+      if (typeof logEvent === "function") {
+        logEvent("debug", "tharstern_job_reconcile_not_found", {
+          requestId,
+          estimateNumber: estimateNumber ?? null,
+          estimateId: estimateId ?? null,
+          estimateRef: estimateRef ?? null,
+          attempt,
+          durationMs: Date.now() - startedAt
+        });
+      }
+    } catch (err) {
+      if (isAxiosTimeoutError(err)) {
+        const timeoutMessage = buildTimeoutMessage("Tharstern job reconciliation", timeoutMs);
+        if (typeof logEvent === "function") {
+          logEvent("warn", "tharstern_job_reconcile_timeout", {
+            requestId,
+            estimateNumber: estimateNumber ?? null,
+            estimateId: estimateId ?? null,
+            estimateRef: estimateRef ?? null,
+            attempt,
+            timeoutMs,
+            message: timeoutMessage
+          });
+        }
+      } else if (typeof logEvent === "function") {
+        logEvent("warn", "tharstern_job_reconcile_error", {
+          requestId,
+          estimateNumber: estimateNumber ?? null,
+          estimateId: estimateId ?? null,
+          estimateRef: estimateRef ?? null,
+          attempt,
+          message: err?.message || String(err),
+          status: err?.response?.status ?? null
+        });
+      }
+    }
+
+    if (attempt < maxAttempts && backoffMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    }
+  }
+
+  return null;
+}
+
 async function updateJobFields({ baseUrl, authHeader, jobId, fieldsToUpdate, timeoutMs }) {
   if (!jobId) throw new Error("updateJobFields called with missing jobId");
 
@@ -94,5 +197,6 @@ module.exports = {
   createEstimateRequest,
   postEstimateNote,
   createJobFromEstimate,
-  updateJobFields
+  updateJobFields,
+  findJobByEstimate
 };
