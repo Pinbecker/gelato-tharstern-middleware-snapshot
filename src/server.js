@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const PORT = process.env.PORT || 3100;
 const appModule = require("./app");
+const { startManualJobWatcher } = require("./services/manual-job-watcher");
 
 async function startServer() {
   if (!appModule.envTrue("ENABLE_WEBHOOK_AUTH", false)) {
@@ -12,6 +13,7 @@ async function startServer() {
 
   await appModule.initializeRuntime();
   appModule.loadData();
+  startManualJobWatcher({ logEvent: appModule.logEvent });
   return appModule.app.listen(PORT, () => console.log(`\nMiddleware running on http://localhost:${PORT}`));
 }
 

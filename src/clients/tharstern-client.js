@@ -173,6 +173,40 @@ async function findJobByEstimate({
   return null;
 }
 
+async function listJobsSinceDbTimestamp({
+  baseUrl,
+  authHeader,
+  sinceDbTimestamp,
+  timeoutMs,
+  pageSize = 100
+}) {
+  const url = `${baseUrl}/api/jobs`;
+  const params = {
+    paging_startIndex: 0,
+    paging_numberOfRecords: pageSize
+  };
+
+  if (sinceDbTimestamp) {
+    params.dbTimeStamp = sinceDbTimestamp;
+  }
+
+  const res = await axios.get(url, {
+    headers: tharsternHeaders(authHeader),
+    params,
+    timeout: timeoutMs
+  });
+
+  const detailsTimestamp = res.data?.Details?.TimeStamp || res.data?.Details?.Timestamp || null;
+  const items = res.data?.Details?.Items || res.data?.Details?.Jobs || res.data?.Jobs || res.data?.items || [];
+  const jobs = Array.isArray(items) ? items : [];
+
+  const itemTimestamps = jobs
+    .map((job) => job?.TimeStamp || job?.DbTimeStamp || job?.dbTimeStamp || job?.DBTimestamp || job?.DbTimestamp)
+    .filter(Boolean);
+
+  return { jobs, detailsTimestamp, itemTimestamps };
+}
+
 async function updateJobFields({ baseUrl, authHeader, jobId, fieldsToUpdate, timeoutMs }) {
   if (!jobId) throw new Error("updateJobFields called with missing jobId");
 
@@ -198,5 +232,6 @@ module.exports = {
   postEstimateNote,
   createJobFromEstimate,
   updateJobFields,
-  findJobByEstimate
+  findJobByEstimate,
+  listJobsSinceDbTimestamp
 };
