@@ -1366,6 +1366,8 @@ async function handleGelatoWebhook(req, res) {
                         attemptsUsed: THARSTERN_JOB_RECONCILE_MAX_ATTEMPTS,
                         durationMs: Date.now() - reconcileStartedAt
                     });
+                    // Preserve a user-friendly timeout message for the response instead of the raw axios error text.
+                    err.message = errorMessage;
                     throw err;
                 }
 

@@ -16,6 +16,7 @@ const {
   THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT,
   THARSTERN_MANUAL_JOB_TRIGGER_WORD,
   THARSTERN_MANUAL_JOB_VERBOSE_SKIP_LOGS,
+  THARSTERN_MANUAL_JOB_LOG_HEARTBEAT,
   IDEMPOTENCY_STORE,
   IDEMPOTENCY_REDIS_URL,
   STAGES
@@ -275,14 +276,14 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
     const isBootstrap = !sinceDbTimestamp;
 
     if (isBootstrap && typeof logEvent === "function") {
-      logEvent("info", "tharstern_manual_job_bootstrap_started", {
+      logEvent("debug", "tharstern_manual_job_bootstrap_started", {
         requestId,
         bootstrapCount: THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT
       });
     }
 
-    if (typeof logEvent === "function") {
-      logEvent("info", "tharstern_manual_job_scan_started", {
+    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_LOG_HEARTBEAT) {
+      logEvent("debug", "tharstern_manual_job_scan_started", {
         requestId,
         sinceDbTimestamp
       });
@@ -600,8 +601,8 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       }
     }
 
-    if (typeof logEvent === "function") {
-      logEvent("info", "tharstern_manual_job_scan_completed", {
+    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_LOG_HEARTBEAT) {
+      logEvent("debug", "tharstern_manual_job_scan_completed", {
         requestId,
         sinceDbTimestamp,
         maxDbTimestamp,
@@ -619,7 +620,7 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
     }
 
     if (isBootstrap && typeof logEvent === "function") {
-      logEvent("info", "tharstern_manual_job_bootstrap_completed", {
+      logEvent("debug", "tharstern_manual_job_bootstrap_completed", {
         requestId,
         bootstrapCount: THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT,
         maxDbTimestamp
@@ -657,7 +658,7 @@ function startManualJobWatcher({ logEvent }) {
   }, THARSTERN_MANUAL_JOB_WATCHER_INTERVAL_MS);
 
   if (typeof logEvent === "function") {
-    logEvent("info", "tharstern_manual_job_watcher_started", {
+    logEvent("debug", "tharstern_manual_job_watcher_started", {
       intervalMs: THARSTERN_MANUAL_JOB_WATCHER_INTERVAL_MS,
       dryRun: THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN
     });
