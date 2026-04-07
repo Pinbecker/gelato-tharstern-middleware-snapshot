@@ -44,6 +44,7 @@ Middleware (Node / Express)
         +-- Lookup created order (SORD)
 
 Teams notifications (optional success/failure alerts)
+SMTP production alert email (optional, after confirmed Horizon order creation)
 ```
 
 ## Key Files
@@ -87,6 +88,7 @@ Controlled via `ENABLE_THARSTERN_ESTIMATE`, `ENABLE_THARSTERN_JOB`, and `ENABLE_
 - Enable idempotency (`ENABLE_IDEMPOTENCY=true`).
 - Use Redis-backed idempotency in production (`IDEMPOTENCY_STORE=redis`).
 - Keep verbose payload logs off in production (`LOG_VERBOSE_PAYLOADS=false`).
+- Enable production email only after SMTP relay settings are populated (`ENABLE_PRODUCTION_ALERT_EMAILS=true`).
 - Do not commit live `.env` values.
 
 ## Docker Health State

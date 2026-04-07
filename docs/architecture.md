@@ -19,7 +19,7 @@ It receives a Gelato payload, maps it to Tharstern, and optionally extends the f
 5. Create Tharstern estimate.
 6. Optionally add estimate note from metadata.
 7. Optionally create/update Tharstern job.
-8. Optionally create Horizon OPXML order and write back SORD to Tharstern.
+8. Optionally create Horizon OPXML order, send a production email, and write back SORD to Tharstern.
 9. Return JSON response.
 10. Optionally send Teams alerts.
 
@@ -63,6 +63,8 @@ When Horizon is enabled:
 
 - the service checks existing orders by `customerReference` (`buyersOrderNumber`) before posting OPXML
 - after OPXML `204`, it performs bounded lookup polling before treating lookup as failed
+- production email is sent only for newly created Horizon orders after the lookup confirms creation with `200`/`201`
+- the production email body includes `payload.estimateNumber`, `estimateRef`, `jobNo`, and `horizonResult.sordRef`
 
 ## Security Model
 
@@ -78,4 +80,4 @@ If auth is enabled but no secret/token is configured, requests fail.
 
 - External API calls are still synchronous in request lifecycle (no background queue yet).
 - Mappings and paper data are loaded at startup only.
-- Readiness intentionally checks only local prerequisites (reference data + idempotency store health when enabled), not live downstream availability of Tharstern/Horizon/Teams.
+- Readiness intentionally checks only local prerequisites (reference data + idempotency store health when enabled), not live downstream availability of Tharstern/Horizon/Teams/SMTP.

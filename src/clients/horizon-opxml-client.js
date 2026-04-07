@@ -150,17 +150,26 @@ async function findOrderByCustomerReferenceV2(baseUrl, headers, { customerRefere
     throw err;
   }
   const data = resp.data;
+  const statusCode = Number.isInteger(resp?.status) ? resp.status : 200;
 
   const list = Array.isArray(data?.responseData) ? data.responseData : [];
-  if (list.length < 1) return null;
+  if (list.length < 1) {
+    return {
+      order: null,
+      statusCode
+    };
+  }
 
-  return list[0];
+  return {
+    order: list[0],
+    statusCode
+  };
 }
 
 async function findOrderByCustomerReferenceWithPolling(baseUrl, headers, { customerReference, customerId }) {
   for (let attempt = 1; attempt <= HORIZON_LOOKUP_MAX_ATTEMPTS; attempt += 1) {
     const found = await findOrderByCustomerReferenceV2(baseUrl, headers, { customerReference, customerId });
-    if (found) return found;
+    if (found?.order) return found;
     if (attempt < HORIZON_LOOKUP_MAX_ATTEMPTS) {
       await waitMs(HORIZON_LOOKUP_BACKOFF_MS * attempt);
     }
@@ -321,10 +330,11 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
   const deliveryParty = invoiceParty;
 
   // Recovery safety: if this reference already exists, do not post OPXML again.
-  const existing = await findOrderByCustomerReferenceV2(baseUrl, headers, {
+  const existingLookup = await findOrderByCustomerReferenceV2(baseUrl, headers, {
     customerReference: buyersOrderNumber,
     customerId: trader.id
   });
+  const existing = existingLookup?.order || null;
 
   if (existing?.reference) {
     return {
@@ -333,7 +343,9 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
       customerId: trader.id,
       mainAddressId: main.id,
       sordRef: existing.reference,
-      orderId: existing.id || null
+      orderId: existing.id || null,
+      newlyCreated: false,
+      creationConfirmedStatusCode: existingLookup?.statusCode ?? null
     };
   }
 
@@ -354,11 +366,12 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
   await postOpxmlV1(baseUrl, headers, opxml);
 
   // Resolve created order reference with bounded polling for eventual consistency.
-  const found = await findOrderByCustomerReferenceWithPolling(baseUrl, headers, {
+  const foundLookup = await findOrderByCustomerReferenceWithPolling(baseUrl, headers, {
     customerReference: buyersOrderNumber,
     customerId: trader.id
   });
 
+  const found = foundLookup?.order || null;
   const sordRef = found?.reference || null;
   const orderId = found?.id || null;
 
@@ -376,7 +389,9 @@ async function createHorizonOrderFromGelato({ traderCode, buyersOrderNumber, lin
     customerId: trader.id,
     mainAddressId: main.id,
     sordRef,
-    orderId
+    orderId,
+    newlyCreated: true,
+    creationConfirmedStatusCode: foundLookup?.statusCode ?? null
   };
 }
 

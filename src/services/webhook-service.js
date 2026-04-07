@@ -2,6 +2,7 @@
 require('dotenv').config();
 
 const { createHorizonOrderFromGelato } = require('../clients/horizon-opxml-client');
+const { sendSmtpMail } = require('../clients/email-client');
 const { sendTeamsText } = require('../clients/teams-client');
 const tharsternClient = require('../clients/tharstern-client');
 const referenceData = require('../data/reference-data');
@@ -310,6 +311,159 @@ function buildSuccessAlertMessage({ payload, estimateRef, jobNo, customerCode, j
     );
 }
 
+function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function buildProductionAlertEmail({
+    payload,
+    estimateRef,
+    jobNo,
+    sordRef,
+    customerCode,
+    jobTitle,
+    requestId
+}) {
+    const createdAt = new Date().toISOString();
+    const gelatoEstimateId = payload?.estimateNumber ?? "UNKNOWN";
+    const tharsternEstimateNumber = estimateRef ?? "UNKNOWN";
+    const tharsternJobNumber = jobNo ?? "UNKNOWN";
+    const horizonSordNumber = sordRef ?? "UNKNOWN";
+    const resolvedCustomerCode = customerCode ?? "UNKNOWN";
+    const resolvedJobTitle = jobTitle ?? "UNKNOWN";
+    const subject = `Production alert: Horizon Sales Order ${horizonSordNumber} created`;
+    const includeTestBanner = envTrue("PRODUCTION_ALERT_EMAIL_TEST_BANNER", false);
+
+    const text = [
+        ...(includeTestBanner ? ['THIS IS A TEST EMAIL - PLEASE IGNORE', ''] : []),
+        'Hello Print Production Team,',
+        '',
+        'A new Horizon Sales Order has been created successfully by the Gelato middleware.',
+        '',
+        `Gelato Estimate ID: ${gelatoEstimateId}`,
+        `Tharstern Estimate Number: ${tharsternEstimateNumber}`,
+        `Tharstern Job Number: ${tharsternJobNumber}`,
+        `Horizon SORD Number: ${horizonSordNumber}`,
+        `Customer Code: ${resolvedCustomerCode}`,
+        `Job Title: ${resolvedJobTitle}`,
+        `Created At (UTC): ${createdAt}`,
+        `Request ID: ${requestId}`,
+        '',
+        'Please proceed with the usual production checks.',
+        '',
+        'Regards,',
+        'Gelato Middleware'
+    ].join('\n');
+
+    const rows = [
+        ['Gelato Estimate ID', gelatoEstimateId],
+        ['Tharstern Estimate Number', tharsternEstimateNumber],
+        ['Tharstern Job Number', tharsternJobNumber],
+        ['Horizon SORD Number', horizonSordNumber],
+        ['Customer Code', resolvedCustomerCode],
+        ['Job Title', resolvedJobTitle],
+        ['Created At (UTC)', createdAt],
+        ['Request ID', requestId]
+    ]
+        .map(([label, value]) => (
+            `<tr>` +
+            `<td style="padding:8px 12px;border:1px solid #d6dde6;background:#f5f7fa;font-weight:600;">${escapeHtml(label)}</td>` +
+            `<td style="padding:8px 12px;border:1px solid #d6dde6;">${escapeHtml(value)}</td>` +
+            `</tr>`
+        ))
+        .join('');
+
+    const html =
+        `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2933;line-height:1.5;">` +
+        (includeTestBanner
+            ? `<p style="margin:0 0 12px 0;"><strong>THIS IS A TEST EMAIL - PLEASE IGNORE</strong></p>`
+            : "") +
+        `<p>Hello Print Production Team,</p>` +
+        `<p>A new Horizon Sales Order has been created successfully by the Gelato middleware.</p>` +
+        `<table style="border-collapse:collapse;border-spacing:0;min-width:520px;">${rows}</table>` +
+        `<p style="margin-top:16px;">Please proceed with the usual production checks.</p>` +
+        `<p>Regards,<br>Gelato Middleware</p>` +
+        `</div>`;
+
+    return { subject, text, html };
+}
+
+function shouldSendProductionAlertEmail({ horizonResult, productionAlertEmailSent }) {
+    const confirmationStatusCode = Number(horizonResult?.creationConfirmedStatusCode);
+    return (
+        envTrue("ENABLE_PRODUCTION_ALERT_EMAILS", false) &&
+        productionAlertEmailSent !== true &&
+        horizonResult?.enabled === true &&
+        horizonResult?.status === "created" &&
+        horizonResult?.newlyCreated === true &&
+        Boolean(horizonResult?.sordRef) &&
+        (confirmationStatusCode === 200 || confirmationStatusCode === 201)
+    );
+}
+
+async function sendProductionAlertEmailBestEffort({
+    payload,
+    estimateRef,
+    jobNo,
+    sordRef,
+    customerCode,
+    jobTitle,
+    requestId,
+    idempotencyKey
+}) {
+    let message;
+    try {
+        message = buildProductionAlertEmail({
+            payload,
+            estimateRef,
+            jobNo,
+            sordRef,
+            customerCode,
+            jobTitle,
+            requestId
+        });
+    } catch (err) {
+        logEvent("warn", "production_alert_email_message_build_failed", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            message: err?.message || String(err)
+        });
+        return false;
+    }
+
+    try {
+        const info = await sendSmtpMail(message);
+        logEvent("info", "production_alert_email_sent", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateRef: estimateRef ?? null,
+            jobNo: jobNo ?? null,
+            sordRef: sordRef ?? null,
+            messageId: info?.messageId || null,
+            acceptedCount: Array.isArray(info?.accepted) ? info.accepted.length : null
+        });
+        return true;
+    } catch (err) {
+        logEvent("warn", "production_alert_email_failed", {
+            requestId,
+            idempotencyKey: idempotencyKey ?? null,
+            estimateNumber: payload?.estimateNumber ?? null,
+            estimateRef: estimateRef ?? null,
+            jobNo: jobNo ?? null,
+            sordRef: sordRef ?? null,
+            message: err?.message || String(err)
+        });
+        return false;
+    }
+}
+
 function getPrimaryGelatoSku(payload) {
     return payload?.estimate?.[0]?.products?.[0]?.productSku || null;
 }
@@ -606,6 +760,7 @@ async function handleGelatoWebhook(req, res) {
     let jobNo = null;
     let jobFieldsUpdated = false;
     let horizonResult = { enabled: false, status: "skipped" };
+    let productionAlertEmailSent = false;
     let sordWritebackDone = false;
 
     const persistCheckpoint = async (checkpoint, lastStage) => {
@@ -633,6 +788,7 @@ async function handleGelatoWebhook(req, res) {
                 jobNo: responsePayload?.jobNo ?? jobNo,
                 jobFieldsUpdated,
                 horizonResult: responsePayload?.horizonResult ?? horizonResult,
+                productionAlertEmailSent,
                 sordWritebackDone
             }
         });
@@ -875,6 +1031,7 @@ async function handleGelatoWebhook(req, res) {
                 notifyJobNo = jobNo;
                 jobFieldsUpdated = idempotencyCheckpoint.jobFieldsUpdated === true;
                 horizonResult = idempotencyCheckpoint.horizonResult || { enabled: false, status: "skipped" };
+                productionAlertEmailSent = idempotencyCheckpoint.productionAlertEmailSent === true;
                 sordWritebackDone = idempotencyCheckpoint.sordWritebackDone === true;
             } else {
                 logEvent("warn", "idempotency_key_missing", {
@@ -1569,6 +1726,38 @@ async function handleGelatoWebhook(req, res) {
 
             const sordRef = String(sordRefRaw).slice(0, 32);
 
+            if (shouldSendProductionAlertEmail({ horizonResult, productionAlertEmailSent })) {
+                const sent = await sendProductionAlertEmailBestEffort({
+                    payload,
+                    estimateRef,
+                    jobNo,
+                    sordRef,
+                    customerCode,
+                    jobTitle,
+                    requestId,
+                    idempotencyKey
+                });
+
+                if (sent) {
+                    productionAlertEmailSent = true;
+                    try {
+                        await persistCheckpoint(
+                            { productionAlertEmailSent: true },
+                            "horizon_production_alert_emailed"
+                        );
+                    } catch (persistErr) {
+                        logEvent("warn", "production_alert_email_checkpoint_failed", {
+                            requestId,
+                            idempotencyKey,
+                            estimateNumber: payload?.estimateNumber ?? null,
+                            jobNo: jobNo ?? null,
+                            sordRef,
+                            message: persistErr?.message || String(persistErr)
+                        });
+                    }
+                }
+            }
+
             if (!sordWritebackDone) {
                 try {
                     notifyStage = "tharstern_writeback_sord";
@@ -1704,6 +1893,7 @@ async function handleGelatoWebhook(req, res) {
                     jobNo,
                     jobFieldsUpdated,
                     horizonResult,
+                    productionAlertEmailSent,
                     sordWritebackDone
                 }
             });

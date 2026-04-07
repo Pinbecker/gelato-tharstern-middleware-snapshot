@@ -69,6 +69,21 @@ IDEMPOTENCY_REDIS_URL=redis://redis:6379
 LOG_VERBOSE_PAYLOADS=false
 ```
 
+Production email relay settings:
+
+```env
+ENABLE_PRODUCTION_ALERT_EMAILS=true
+SMTP_HOST=eu-smtp-outbound-1.mimecast.com
+SMTP_PORT=587
+SMTP_USERNAME=gelato-reports@tbsg.co.uk
+SMTP_PASSWORD=<mimecast-relay-password>
+SMTP_FROM_ADDRESS=gelato-reports@tbsg.co.uk
+SMTP_TO_ADDRESS=print@tbsg.co.uk
+SMTP_TIMEOUT_MS=10000
+```
+
+The SMTP transport uses STARTTLS on port `587` and requires a successful TLS upgrade before sending.
+
 Prefer HMAC webhook verification where possible.
 
 ## VM Workflow
