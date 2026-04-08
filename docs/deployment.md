@@ -84,6 +84,17 @@ SMTP_TIMEOUT_MS=10000
 
 The SMTP transport uses STARTTLS on port `587` and requires a successful TLS upgrade before sending.
 
+Optional Tharstern outage alert settings:
+
+```env
+ENABLE_THARSTERN_OUTAGE_ALERT_EMAILS=true
+THARSTERN_OUTAGE_ALERT_TO_ADDRESS=dcoakes@tbsg.co.uk
+ENABLE_THARSTERN_RECOVERY_ALERT_EMAILS=true
+THARSTERN_RECOVERY_ALERT_TO_ADDRESS=dcoakes@tbsg.co.uk
+```
+
+The manual job watcher sends the outage alert only on the first detected failure in a failure window. A successful Tharstern scan clears the outage state, sends a one-off recovery email if enabled, and allows a later incident to alert again.
+
 Prefer HMAC webhook verification where possible.
 
 ## VM Workflow

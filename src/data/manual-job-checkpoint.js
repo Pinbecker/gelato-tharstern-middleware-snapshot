@@ -3,6 +3,7 @@ const { createClient } = require("redis");
 class MemoryCheckpointStore {
   constructor() {
     this.lastDbTimestamp = null;
+    this.tharsternOutageState = null;
     this.warned = false;
   }
 
@@ -24,8 +25,22 @@ class MemoryCheckpointStore {
     return value;
   }
 
+  async getTharsternOutageState() {
+    return this.tharsternOutageState;
+  }
+
+  async saveTharsternOutageState(value) {
+    this.tharsternOutageState = value || null;
+    return this.tharsternOutageState;
+  }
+
+  async clearTharsternOutageState() {
+    this.tharsternOutageState = null;
+  }
+
   async resetForTests() {
     this.lastDbTimestamp = null;
+    this.tharsternOutageState = null;
   }
 }
 
@@ -35,6 +50,7 @@ class RedisCheckpointStore {
     this.client = null;
     this.initPromise = null;
     this.key = "manual_job_watcher:last_db_timestamp";
+    this.outageKey = "manual_job_watcher:tharstern_outage_state";
   }
 
   async initialize({ logEvent }) {
@@ -77,9 +93,36 @@ class RedisCheckpointStore {
     return value;
   }
 
+  async getTharsternOutageState() {
+    await this._ensureReady();
+    const raw = await this.client.get(this.outageKey);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  async saveTharsternOutageState(value) {
+    await this._ensureReady();
+    if (!value) {
+      await this.client.del(this.outageKey);
+      return null;
+    }
+    await this.client.set(this.outageKey, JSON.stringify(value));
+    return value;
+  }
+
+  async clearTharsternOutageState() {
+    await this._ensureReady();
+    await this.client.del(this.outageKey);
+  }
+
   async resetForTests() {
     await this._ensureReady();
     await this.client.del(this.key);
+    await this.client.del(this.outageKey);
   }
 }
 

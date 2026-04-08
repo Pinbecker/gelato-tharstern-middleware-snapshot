@@ -13,13 +13,13 @@ function getNumberEnv(name, defaultValue) {
   return value > 0 ? value : defaultValue;
 }
 
-async function sendSmtpMail({ subject, text, html }) {
+async function sendSmtpMail({ subject, text, html, from, to }) {
   const host = getRequiredEnv("SMTP_HOST");
   const port = getNumberEnv("SMTP_PORT", 587);
   const user = getRequiredEnv("SMTP_USERNAME");
   const pass = getRequiredEnv("SMTP_PASSWORD");
-  const from = getRequiredEnv("SMTP_FROM_ADDRESS");
-  const to = getRequiredEnv("SMTP_TO_ADDRESS");
+  const resolvedFrom = from || getRequiredEnv("SMTP_FROM_ADDRESS");
+  const resolvedTo = to || getRequiredEnv("SMTP_TO_ADDRESS");
   const timeoutMs = getNumberEnv("SMTP_TIMEOUT_MS", 10000);
 
   const transporter = nodemailer.createTransport({
@@ -41,8 +41,8 @@ async function sendSmtpMail({ subject, text, html }) {
 
   try {
     return await transporter.sendMail({
-      from,
-      to,
+      from: resolvedFrom,
+      to: resolvedTo,
       subject,
       text,
       html

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const axios = require("axios");
+const nodemailer = require("nodemailer");
 
 process.env.IDEMPOTENCY_STORE = "memory";
 
@@ -50,6 +51,37 @@ function mockAxiosForJobs(jobs) {
   };
 }
 
+function mockNodemailer() {
+  const originalCreateTransport = nodemailer.createTransport;
+  const transports = [];
+
+  nodemailer.createTransport = (options) => {
+    const transport = {
+      options,
+      messages: []
+    };
+    transports.push(transport);
+
+    return {
+      async sendMail(message) {
+        transport.messages.push(message);
+        return {
+          messageId: `mock-${transports.length}`,
+          accepted: [message.to]
+        };
+      },
+      close() {}
+    };
+  };
+
+  return {
+    transports,
+    restore() {
+      nodemailer.createTransport = originalCreateTransport;
+    }
+  };
+}
+
 test("manual job watcher skips api-created and processed jobs, logs dry-run eligible", async () => {
   await withEnv(
     {
@@ -76,7 +108,7 @@ test("manual job watcher skips api-created and processed jobs, logs dry-run elig
       delete require.cache[require.resolve("../src/services/manual-job-watcher")];
       const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
 
-      const result = await runManualJobScanOnce({ logEvent, requestId: "req-test" });
+      await runManualJobScanOnce({ logEvent, requestId: "req-test" });
 
       const dryRun = events.find(e => e.event === "tharstern_manual_job_dry_run");
       const summary = events.find(e => e.event === "tharstern_manual_job_scan_completed");
@@ -334,6 +366,149 @@ test("manual job watcher resolves customer code from invoice or delivery", async
       assert.ok(eligibleDel, "delivery customer code should make job eligible");
 
       restore();
+    }
+  );
+});
+
+test("manual job watcher sends only one outage email per incident and resets after recovery", async () => {
+  await withEnv(
+    {
+      THARSTERN_BASEURL: "http://tharstern.local",
+      THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
+      THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
+      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      ENABLE_HORIZON: "true",
+      ENABLE_THARSTERN_OUTAGE_ALERT_EMAILS: "true",
+      ENABLE_THARSTERN_RECOVERY_ALERT_EMAILS: "true",
+      THARSTERN_OUTAGE_ALERT_TO_ADDRESS: "dcoakes@tbsg.co.uk",
+      THARSTERN_RECOVERY_ALERT_TO_ADDRESS: "dcoakes@tbsg.co.uk",
+      SMTP_HOST: "eu-smtp-outbound-1.mimecast.com",
+      SMTP_PORT: "587",
+      SMTP_USERNAME: "gelato-reports@tbsg.co.uk",
+      SMTP_PASSWORD: "mimecast-pass",
+      SMTP_FROM_ADDRESS: "gelato-reports@tbsg.co.uk",
+      SMTP_TO_ADDRESS: "print@tbsg.co.uk",
+      SMTP_TIMEOUT_MS: "10000"
+    },
+    async () => {
+      const originalGet = axios.get;
+      const originalPost = axios.post;
+      const mailer = mockNodemailer();
+      const events = [];
+      const logEvent = (level, event, meta) => events.push({ level, event, meta });
+      let mode = "outage";
+
+      axios.get = async (url) => {
+        const s = String(url);
+        if (s.includes("/api/authentication/GenerateAPIToken")) {
+          if (mode === "outage") {
+            const err = new Error("Auth Error: Request failed with status code 401");
+            err.response = { status: 401, data: { message: "unauthorized" } };
+            throw err;
+          }
+          return { data: { Details: { Token: "TOKEN" } } };
+        }
+        if (s.includes("/api/jobs")) {
+          return { data: { Details: { Items: [], TimeStamp: "123" } } };
+        }
+        throw new Error(`Unexpected axios.get URL: ${url}`);
+      };
+
+      axios.post = async () => {
+        throw new Error("Unexpected axios.post call");
+      };
+
+      delete require.cache[require.resolve("../src/services/manual-job-watcher")];
+      const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
+
+      try {
+        await assert.rejects(
+          () => runManualJobScanOnce({ logEvent, requestId: "req-outage-1" }),
+          /401/
+        );
+        await assert.rejects(
+          () => runManualJobScanOnce({ logEvent, requestId: "req-outage-2" }),
+          /401/
+        );
+
+        mode = "healthy";
+        await runManualJobScanOnce({ logEvent, requestId: "req-recovery" });
+
+        mode = "outage";
+        await assert.rejects(
+          () => runManualJobScanOnce({ logEvent, requestId: "req-outage-3" }),
+          /401/
+        );
+
+        const detectedEvents = events.filter((entry) => entry.event === "tharstern_manual_job_outage_detected");
+        const recoveredEvent = events.find((entry) => entry.event === "tharstern_manual_job_outage_recovered");
+        const recoveryEmailEvent = events.find((entry) => entry.event === "tharstern_recovery_alert_email_sent");
+
+        assert.equal(detectedEvents.length, 2);
+        assert.ok(recoveredEvent, "expected outage recovery log after healthy scan");
+        assert.ok(recoveryEmailEvent, "expected recovery email log after healthy scan");
+        assert.equal(mailer.transports.length, 3);
+        assert.equal(mailer.transports[0].messages.length, 1);
+        assert.equal(mailer.transports[1].messages.length, 1);
+        assert.equal(mailer.transports[2].messages.length, 1);
+        assert.match(mailer.transports[0].messages[0].text, /Stage: token_request/);
+        assert.match(mailer.transports[1].messages[0].text, /successfully reconnected to the Tharstern API/i);
+        assert.equal(mailer.transports[0].messages[0].to, "dcoakes@tbsg.co.uk");
+      } finally {
+        axios.get = originalGet;
+        axios.post = originalPost;
+        mailer.restore();
+      }
+    }
+  );
+});
+
+test("manual job watcher failure log includes stage when token request fails", async () => {
+  await withEnv(
+    {
+      THARSTERN_BASEURL: "http://tharstern.local",
+      THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
+      THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
+      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      ENABLE_HORIZON: "true"
+    },
+    async () => {
+      const originalGet = axios.get;
+      const originalPost = axios.post;
+      const events = [];
+      const logEvent = (level, event, meta) => events.push({ level, event, meta });
+
+      axios.get = async (url) => {
+        const s = String(url);
+        if (s.includes("/api/authentication/GenerateAPIToken")) {
+          const err = new Error("Auth Error: Request failed with status code 401");
+          err.response = { status: 401, data: { message: "unauthorized" } };
+          throw err;
+        }
+        throw new Error(`Unexpected axios.get URL: ${url}`);
+      };
+
+      axios.post = async () => {
+        throw new Error("Unexpected axios.post call");
+      };
+
+      delete require.cache[require.resolve("../src/services/manual-job-watcher")];
+      const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
+
+      try {
+        await assert.rejects(
+          () => runManualJobScanOnce({ logEvent, requestId: "req-stage-log" }),
+          /401/
+        );
+
+        const failureEvent = events.find((entry) => entry.event === "tharstern_manual_job_scan_failed");
+        assert.ok(failureEvent, "expected stage-aware failure log");
+        assert.equal(failureEvent.meta.stage, "token_request");
+        assert.equal(failureEvent.meta.status, 401);
+      } finally {
+        axios.get = originalGet;
+        axios.post = originalPost;
+      }
     }
   );
 });

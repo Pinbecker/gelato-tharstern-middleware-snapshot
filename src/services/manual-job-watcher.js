@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { sendSmtpMail } = require("../clients/email-client");
 const { createHorizonOrderFromGelato } = require("../clients/horizon-opxml-client");
 const {
   getTharsternToken,
@@ -7,6 +8,7 @@ const {
 } = require("../clients/tharstern-client");
 const { buildManualJobCheckpointStore } = require("../data/manual-job-checkpoint");
 const {
+  envTrue,
   THARSTERN_URL,
   THARSTERN_TIMEOUT_MS,
   THARSTERN_MANUAL_JOB_WATCHER_ENABLED,
@@ -38,7 +40,7 @@ function buildRequestId() {
 function safeStringify(value) {
   try {
     return JSON.stringify(value);
-  } catch (err) {
+  } catch {
     return "[unserializable-object]";
   }
 }
@@ -52,6 +54,235 @@ function previewValue(value) {
     return { type: Array.isArray(value) ? "array" : "object", value: asString.slice(0, 200) };
   }
   return { type, value: String(value) };
+}
+
+function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function extractErrorStatus(error) {
+  return error?.response?.status ?? error?.cause?.response?.status ?? null;
+}
+
+function normalizeErrorMessage(error) {
+  return error?.message || String(error);
+}
+
+function resolveAlertRecipient(primaryEnvName, fallbackEnvName) {
+  const primary = String(process.env[primaryEnvName] || "").trim();
+  if (primary) return primary;
+  return String(process.env[fallbackEnvName] || "").trim();
+}
+
+function computeOutageDurationMinutes(startedAt, recoveredAt) {
+  const startedMs = Date.parse(startedAt || "");
+  const recoveredMs = Date.parse(recoveredAt || "");
+  if (!Number.isFinite(startedMs) || !Number.isFinite(recoveredMs) || recoveredMs < startedMs) {
+    return null;
+  }
+  return Math.round((recoveredMs - startedMs) / 60000);
+}
+
+function isOutageStage(stage) {
+  return stage === "token_request" || stage === "list_jobs";
+}
+
+function buildTharsternOutageAlertEmail({ requestId, stage, status, message, detectedAt }) {
+  const subject = `Tharstern API outage detected (${stage})`;
+  const text = [
+    "Hello,",
+    "",
+    "The Gelato middleware detected a Tharstern API outage while running the manual job watcher.",
+    "",
+    `Detected At (UTC): ${detectedAt}`,
+    `Stage: ${stage}`,
+    `HTTP Status: ${status ?? "UNKNOWN"}`,
+    `Message: ${message}`,
+    `Request ID: ${requestId}`,
+    `Base URL: ${THARSTERN_URL || "UNKNOWN"}`,
+    "",
+    "Only the first detection in the current outage window is emailed. Recovery resets the alert state.",
+    "",
+    "Regards,",
+    "Gelato Middleware"
+  ].join("\n");
+
+  const rows = [
+    ["Detected At (UTC)", detectedAt],
+    ["Stage", stage],
+    ["HTTP Status", status ?? "UNKNOWN"],
+    ["Message", message],
+    ["Request ID", requestId],
+    ["Base URL", THARSTERN_URL || "UNKNOWN"]
+  ]
+    .map(([label, value]) => (
+      `<tr>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;background:#f5f7fa;font-weight:600;">${escapeHtml(label)}</td>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;">${escapeHtml(value)}</td>` +
+      `</tr>`
+    ))
+    .join("");
+
+  const html =
+    `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2933;line-height:1.5;">` +
+    `<p>Hello,</p>` +
+    `<p>The Gelato middleware detected a Tharstern API outage while running the manual job watcher.</p>` +
+    `<table style="border-collapse:collapse;border-spacing:0;min-width:520px;">${rows}</table>` +
+    `<p style="margin-top:16px;">Only the first detection in the current outage window is emailed. Recovery resets the alert state.</p>` +
+    `<p>Regards,<br>Gelato Middleware</p>` +
+    `</div>`;
+
+  return { subject, text, html };
+}
+
+async function sendTharsternOutageAlertBestEffort({ requestId, stage, status, message, detectedAt, logEvent }) {
+  if (!envTrue("ENABLE_THARSTERN_OUTAGE_ALERT_EMAILS", false)) {
+    return false;
+  }
+
+  const to = resolveAlertRecipient("THARSTERN_OUTAGE_ALERT_TO_ADDRESS", "SMTP_TO_ADDRESS");
+  if (!to) {
+    if (typeof logEvent === "function") {
+      logEvent("warn", "tharstern_outage_alert_enabled_without_to_address", {
+        requestId,
+        stage
+      });
+    }
+    return false;
+  }
+
+  try {
+    const messagePayload = buildTharsternOutageAlertEmail({ requestId, stage, status, message, detectedAt });
+    const info = await sendSmtpMail({
+      ...messagePayload,
+      to
+    });
+    if (typeof logEvent === "function") {
+      logEvent("info", "tharstern_outage_alert_email_sent", {
+        requestId,
+        stage,
+        status: status ?? null,
+        to,
+        messageId: info?.messageId || null,
+        acceptedCount: Array.isArray(info?.accepted) ? info.accepted.length : null
+      });
+    }
+    return true;
+  } catch (error) {
+    if (typeof logEvent === "function") {
+      logEvent("warn", "tharstern_outage_alert_email_failed", {
+        requestId,
+        stage,
+        status: status ?? null,
+        to,
+        message: normalizeErrorMessage(error)
+      });
+    }
+    return false;
+  }
+}
+
+function buildTharsternRecoveryAlertEmail({ requestId, recoveredAt, outageState }) {
+  const durationMinutes = computeOutageDurationMinutes(outageState?.startedAt, recoveredAt);
+  const subject = `Tharstern API recovered (${outageState?.stage || "unknown_stage"})`;
+  const text = [
+    "Hello,",
+    "",
+    "The Gelato middleware has successfully reconnected to the Tharstern API.",
+    "",
+    `Recovered At (UTC): ${recoveredAt}`,
+    `Outage Started At (UTC): ${outageState?.startedAt || "UNKNOWN"}`,
+    `Failed Stage: ${outageState?.stage || "UNKNOWN"}`,
+    `Last Known HTTP Status: ${outageState?.status ?? "UNKNOWN"}`,
+    `Last Known Message: ${outageState?.message || "UNKNOWN"}`,
+    `Approx. Duration (minutes): ${durationMinutes ?? "UNKNOWN"}`,
+    `Request ID: ${requestId}`,
+    `Base URL: ${THARSTERN_URL || "UNKNOWN"}`,
+    "",
+    "Regards,",
+    "Gelato Middleware"
+  ].join("\n");
+
+  const rows = [
+    ["Recovered At (UTC)", recoveredAt],
+    ["Outage Started At (UTC)", outageState?.startedAt || "UNKNOWN"],
+    ["Failed Stage", outageState?.stage || "UNKNOWN"],
+    ["Last Known HTTP Status", outageState?.status ?? "UNKNOWN"],
+    ["Last Known Message", outageState?.message || "UNKNOWN"],
+    ["Approx. Duration (minutes)", durationMinutes ?? "UNKNOWN"],
+    ["Request ID", requestId],
+    ["Base URL", THARSTERN_URL || "UNKNOWN"]
+  ]
+    .map(([label, value]) => (
+      `<tr>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;background:#f5f7fa;font-weight:600;">${escapeHtml(label)}</td>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;">${escapeHtml(value)}</td>` +
+      `</tr>`
+    ))
+    .join("");
+
+  const html =
+    `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2933;line-height:1.5;">` +
+    `<p>Hello,</p>` +
+    `<p>The Gelato middleware has successfully reconnected to the Tharstern API.</p>` +
+    `<table style="border-collapse:collapse;border-spacing:0;min-width:520px;">${rows}</table>` +
+    `<p style="margin-top:16px;">Regards,<br>Gelato Middleware</p>` +
+    `</div>`;
+
+  return { subject, text, html };
+}
+
+async function sendTharsternRecoveryAlertBestEffort({ requestId, recoveredAt, outageState, logEvent }) {
+  if (!envTrue("ENABLE_THARSTERN_RECOVERY_ALERT_EMAILS", false)) {
+    return false;
+  }
+
+  const to = resolveAlertRecipient("THARSTERN_RECOVERY_ALERT_TO_ADDRESS", "THARSTERN_OUTAGE_ALERT_TO_ADDRESS");
+  if (!to) {
+    if (typeof logEvent === "function") {
+      logEvent("warn", "tharstern_recovery_alert_enabled_without_to_address", {
+        requestId,
+        stage: outageState?.stage || null
+      });
+    }
+    return false;
+  }
+
+  try {
+    const messagePayload = buildTharsternRecoveryAlertEmail({ requestId, recoveredAt, outageState });
+    const info = await sendSmtpMail({
+      ...messagePayload,
+      to
+    });
+    if (typeof logEvent === "function") {
+      logEvent("info", "tharstern_recovery_alert_email_sent", {
+        requestId,
+        stage: outageState?.stage || null,
+        status: outageState?.status ?? null,
+        to,
+        messageId: info?.messageId || null,
+        acceptedCount: Array.isArray(info?.accepted) ? info.accepted.length : null
+      });
+    }
+    return true;
+  } catch (error) {
+    if (typeof logEvent === "function") {
+      logEvent("warn", "tharstern_recovery_alert_email_failed", {
+        requestId,
+        stage: outageState?.stage || null,
+        status: outageState?.status ?? null,
+        to,
+        message: normalizeErrorMessage(error)
+      });
+    }
+    return false;
+  }
 }
 
 function normalizeString(value, { fieldName, logEvent, requestId, jobId, jobNo } = {}) {
@@ -268,9 +499,12 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
 
   const requestId = providedRequestId || buildRequestId();
   scanInFlight = true;
+  let scanStage = "initialize";
+  let activeOutage = null;
 
   try {
     await initialize({ logEvent });
+    activeOutage = await checkpointStore.getTharsternOutageState();
 
     const sinceDbTimestamp = await checkpointStore.getLastDbTimestamp();
     const isBootstrap = !sinceDbTimestamp;
@@ -289,12 +523,14 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       });
     }
 
+    scanStage = "token_request";
     const authHeader = await getTharsternToken({
       baseUrl: THARSTERN_URL,
       timeoutMs: THARSTERN_TIMEOUT_MS,
       logEvent
     });
 
+    scanStage = "list_jobs";
     const { jobs, detailsTimestamp, itemTimestamps } = await listJobsSinceDbTimestamp({
       baseUrl: THARSTERN_URL,
       authHeader,
@@ -302,6 +538,28 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       timeoutMs: THARSTERN_TIMEOUT_MS,
       pageSize: isBootstrap ? THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT : undefined
     });
+
+    if (activeOutage?.active) {
+      const recoveredAt = new Date().toISOString();
+      await checkpointStore.clearTharsternOutageState();
+      if (typeof logEvent === "function") {
+        logEvent("info", "tharstern_manual_job_outage_recovered", {
+          requestId,
+          recoveredAt,
+          startedAt: activeOutage.startedAt || null,
+          stage: activeOutage.stage || null,
+          status: activeOutage.status ?? null,
+          message: activeOutage.message || null
+        });
+      }
+      await sendTharsternRecoveryAlertBestEffort({
+        requestId,
+        recoveredAt,
+        outageState: activeOutage,
+        logEvent
+      });
+      activeOutage = null;
+    }
 
     const chosenMetaTimestamp = detailsTimestamp || (itemTimestamps && itemTimestamps.length
       ? itemTimestamps.reduce((max, ts) => {
@@ -632,6 +890,55 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
     }
 
     return { processed: jobs.length, maxDbTimestamp };
+  } catch (err) {
+    const status = extractErrorStatus(err);
+    const message = normalizeErrorMessage(err);
+
+    if (typeof logEvent === "function") {
+      logEvent("error", "tharstern_manual_job_scan_failed", {
+        requestId,
+        stage: scanStage,
+        status: status ?? null,
+        message
+      });
+    }
+
+    if (isOutageStage(scanStage) && !activeOutage?.active) {
+      const detectedAt = new Date().toISOString();
+      activeOutage = {
+        active: true,
+        startedAt: detectedAt,
+        stage: scanStage,
+        status: status ?? null,
+        message
+      };
+
+      await checkpointStore.saveTharsternOutageState(activeOutage);
+
+      if (typeof logEvent === "function") {
+        logEvent("error", "tharstern_manual_job_outage_detected", {
+          requestId,
+          stage: scanStage,
+          status: status ?? null,
+          message,
+          startedAt: detectedAt
+        });
+      }
+
+      await sendTharsternOutageAlertBestEffort({
+        requestId,
+        stage: scanStage,
+        status,
+        message,
+        detectedAt,
+        logEvent
+      });
+    }
+
+    err.manualJobScanLogged = true;
+    err.scanStage = scanStage;
+    err.scanStatus = status ?? null;
+    throw err;
   } finally {
     scanInFlight = false;
   }
@@ -649,8 +956,11 @@ function startManualJobWatcher({ logEvent }) {
 
   intervalHandle = setInterval(() => {
     void runManualJobScanOnce({ logEvent, requestId: buildRequestId() }).catch((err) => {
+      if (err?.manualJobScanLogged) return;
       if (typeof logEvent === "function") {
         logEvent("error", "tharstern_manual_job_scan_unhandled_error", {
+          stage: err?.scanStage || null,
+          status: err?.scanStatus ?? null,
           message: err?.message || String(err)
         });
       }
