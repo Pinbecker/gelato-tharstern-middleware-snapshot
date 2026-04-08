@@ -30,11 +30,6 @@ module.exports = {
   getReadinessStatus: webhookService.getReadinessStatus,
   logEvent: webhookService.logEvent,
   envTrue: webhookService.envTrue,
-  safeJsonForLogs: webhookService.safeJsonForLogs,
-  maskSecretUrl: webhookService.maskSecretUrl,
-  verifyWebhookAuth: webhookService.verifyWebhookAuth,
-  buildIdempotencyKey: webhookService.buildIdempotencyKey,
-  buildEstimateNoteText: webhookService.buildEstimateNoteText,
   resetIdempotencyStateForTests: webhookService.resetIdempotencyStateForTests,
   setReferenceDataForTests: webhookService.setReferenceDataForTests
 };

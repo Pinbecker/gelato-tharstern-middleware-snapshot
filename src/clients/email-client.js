@@ -13,24 +13,33 @@ function getNumberEnv(name, defaultValue) {
   return value > 0 ? value : defaultValue;
 }
 
-async function sendSmtpMail({ subject, text, html, from, to }) {
+let _transporter = null;
+let _transporterConfigKey = null;
+
+function getOrCreateTransporter() {
   const host = getRequiredEnv("SMTP_HOST");
   const port = getNumberEnv("SMTP_PORT", 587);
   const user = getRequiredEnv("SMTP_USERNAME");
   const pass = getRequiredEnv("SMTP_PASSWORD");
-  const resolvedFrom = from || getRequiredEnv("SMTP_FROM_ADDRESS");
-  const resolvedTo = to || getRequiredEnv("SMTP_TO_ADDRESS");
   const timeoutMs = getNumberEnv("SMTP_TIMEOUT_MS", 10000);
 
-  const transporter = nodemailer.createTransport({
+  const configKey = `${host}:${port}:${user}`;
+  if (_transporter && _transporterConfigKey === configKey) {
+    return _transporter;
+  }
+
+  if (_transporter && typeof _transporter.close === "function") {
+    _transporter.close();
+  }
+
+  _transporter = nodemailer.createTransport({
     host,
     port,
     secure: false,
     requireTLS: true,
-    auth: {
-      user,
-      pass
-    },
+    auth: { user, pass },
+    pool: true,
+    maxConnections: 3,
     connectionTimeout: timeoutMs,
     greetingTimeout: timeoutMs,
     socketTimeout: timeoutMs,
@@ -38,20 +47,23 @@ async function sendSmtpMail({ subject, text, html, from, to }) {
       minVersion: "TLSv1.2"
     }
   });
+  _transporterConfigKey = configKey;
 
-  try {
-    return await transporter.sendMail({
-      from: resolvedFrom,
-      to: resolvedTo,
-      subject,
-      text,
-      html
-    });
-  } finally {
-    if (typeof transporter.close === "function") {
-      transporter.close();
-    }
-  }
+  return _transporter;
+}
+
+async function sendSmtpMail({ subject, text, html, from, to }) {
+  const resolvedFrom = from || getRequiredEnv("SMTP_FROM_ADDRESS");
+  const resolvedTo = to || getRequiredEnv("SMTP_TO_ADDRESS");
+  const transporter = getOrCreateTransporter();
+
+  return transporter.sendMail({
+    from: resolvedFrom,
+    to: resolvedTo,
+    subject,
+    text,
+    html
+  });
 }
 
 module.exports = {

@@ -4,13 +4,13 @@ const crypto = require("crypto");
 
 process.env.IDEMPOTENCY_STORE = "memory";
 
+const { envTrue } = require("../src/config/runtime");
 const {
-  envTrue,
   verifyWebhookAuth,
   buildIdempotencyKey,
   buildEstimateNoteText,
   resetIdempotencyStateForTests
-} = require("../server");
+} = require("../src/services/webhook-service");
 const { parseCsvLine } = require("../tools/paper/convert-papers");
 
 function withEnv(values, fn) {

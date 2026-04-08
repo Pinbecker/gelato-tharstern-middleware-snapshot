@@ -3,6 +3,7 @@
 
 const axios = require("axios");
 const querystring = require("querystring");
+const { isAxiosTimeoutError, buildTimeoutMessage } = require("../utils/http-utils");
 const HORIZON_TIMEOUT_MS = Number(process.env.HORIZON_TIMEOUT_MS) > 0
   ? Number(process.env.HORIZON_TIMEOUT_MS)
   : 15000;
@@ -14,14 +15,6 @@ const HORIZON_LOOKUP_BACKOFF_MS = Number(process.env.HORIZON_LOOKUP_BACKOFF_MS) 
   : 500;
 
 // Horizon OPXML integration used by the middleware.
-
-function isAxiosTimeoutError(err) {
-  return err?.code === "ECONNABORTED";
-}
-
-function buildTimeoutMessage(target, timeoutMs) {
-  return `[Timeout] ${target} timed out after ${timeoutMs}ms`;
-}
 
 function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

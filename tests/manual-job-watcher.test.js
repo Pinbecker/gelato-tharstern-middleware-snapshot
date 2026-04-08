@@ -419,6 +419,7 @@ test("manual job watcher sends only one outage email per incident and resets aft
       };
 
       delete require.cache[require.resolve("../src/services/manual-job-watcher")];
+      delete require.cache[require.resolve("../src/clients/email-client")];
       const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
 
       try {
@@ -447,17 +448,16 @@ test("manual job watcher sends only one outage email per incident and resets aft
         assert.equal(detectedEvents.length, 2);
         assert.ok(recoveredEvent, "expected outage recovery log after healthy scan");
         assert.ok(recoveryEmailEvent, "expected recovery email log after healthy scan");
-        assert.equal(mailer.transports.length, 3);
-        assert.equal(mailer.transports[0].messages.length, 1);
-        assert.equal(mailer.transports[1].messages.length, 1);
-        assert.equal(mailer.transports[2].messages.length, 1);
+        assert.equal(mailer.transports.length, 1);
+        assert.equal(mailer.transports[0].messages.length, 3);
         assert.match(mailer.transports[0].messages[0].text, /Stage: token_request/);
-        assert.match(mailer.transports[1].messages[0].text, /successfully reconnected to the Tharstern API/i);
+        assert.match(mailer.transports[0].messages[1].text, /successfully reconnected to the Tharstern API/i);
         assert.equal(mailer.transports[0].messages[0].to, "dcoakes@tbsg.co.uk");
       } finally {
         axios.get = originalGet;
         axios.post = originalPost;
         mailer.restore();
+        delete require.cache[require.resolve("../src/clients/email-client")];
       }
     }
   );

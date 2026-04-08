@@ -47,7 +47,16 @@ const STAGES = {
   horizon: envTrue("ENABLE_HORIZON", false)
 };
 
+function validateRequiredEnv() {
+  const required = ["THARSTERN_BASEURL", "THARSTERN_EMAIL", "THARSTERN_PASSWORD", "THARSTERN_APPID"];
+  const missing = required.filter(k => !process.env[k]);
+  if (missing.length) {
+    throw new Error(`Missing required env vars: ${missing.join(", ")}`);
+  }
+}
+
 module.exports = {
+  validateRequiredEnv,
   envTrue,
   THARSTERN_URL,
   IDEMPOTENCY_TTL_MS,

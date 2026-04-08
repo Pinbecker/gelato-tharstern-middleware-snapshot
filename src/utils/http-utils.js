@@ -1,5 +1,5 @@
 function isAxiosTimeoutError(err) {
-  return err?.code === "ECONNABORTED";
+  return err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT";
 }
 
 function buildTimeoutMessage(target, timeoutMs) {

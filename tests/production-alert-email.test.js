@@ -29,6 +29,7 @@ function withEnv(values, fn) {
 function loadServerFresh() {
   delete require.cache[require.resolve("../server")];
   delete require.cache[require.resolve("../app")];
+  delete require.cache[require.resolve("../src/clients/email-client")];
   return require("../server");
 }
 

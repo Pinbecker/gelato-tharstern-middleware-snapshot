@@ -975,7 +975,15 @@ function startManualJobWatcher({ logEvent }) {
   }
 }
 
+function stopManualJobWatcher() {
+  if (intervalHandle) {
+    clearInterval(intervalHandle);
+    intervalHandle = null;
+  }
+}
+
 module.exports = {
   startManualJobWatcher,
+  stopManualJobWatcher,
   runManualJobScanOnce
 };

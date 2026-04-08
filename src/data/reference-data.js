@@ -55,7 +55,7 @@ function loadData(logEvent) {
     if (typeof logEvent === "function") {
       logEvent("error", "reference_data_load_failed", { message: e.message });
     }
-    process.exit(1);
+    throw e;
   }
 }
 

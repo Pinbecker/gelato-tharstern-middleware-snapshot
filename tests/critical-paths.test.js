@@ -30,6 +30,7 @@ function withEnv(values, fn) {
 function loadServerFresh() {
   delete require.cache[require.resolve("../server")];
   delete require.cache[require.resolve("../app")];
+  delete require.cache[require.resolve("../src/clients/email-client")];
   return require("../server");
 }
 
@@ -252,6 +253,7 @@ test("job create timeout reconciles created job and continues downstream", async
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "false",
       ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_PRODUCTION_ALERT_EMAILS: "false",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "true",
       ENABLE_HORIZON: "true",
@@ -487,6 +489,7 @@ test("horizon-enabled flow creates horizon order and writes back SORD", async ()
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "false",
       ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_PRODUCTION_ALERT_EMAILS: "false",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "true",
       ENABLE_HORIZON: "true",
@@ -626,6 +629,7 @@ test("horizon recovery pre-check avoids duplicate OPXML post after delayed looku
       ENABLE_WEBHOOK_AUTH: "false",
       ENABLE_IDEMPOTENCY: "true",
       ENABLE_TEAMS_ALERTS: "false",
+      ENABLE_PRODUCTION_ALERT_EMAILS: "false",
       ENABLE_THARSTERN_ESTIMATE: "true",
       ENABLE_THARSTERN_JOB: "true",
       ENABLE_HORIZON: "true",
