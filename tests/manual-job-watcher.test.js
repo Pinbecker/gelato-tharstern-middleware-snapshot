@@ -90,7 +90,7 @@ test("manual job watcher skips api-created and processed jobs, logs dry-run elig
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_API_CREATED_USERNAME: "api-user",
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "gimme",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -132,7 +132,7 @@ test("manual job watcher tolerates non-string fields and logs raw snapshots", as
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_API_CREATED_USERNAME: "api-user",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -185,7 +185,7 @@ test("manual job watcher logs classification errors per job and continues", asyn
       THARSTERN_BASEURL: "http://tharstern.local",
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -229,7 +229,7 @@ test("manual job watcher skips when no trigger word present", async () => {
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "gimme",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -267,7 +267,7 @@ test("manual job watcher requires exact trigger match (no contains)", async () =
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "gimme",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -306,7 +306,7 @@ test("manual job watcher logs bootstrap when no checkpoint", async () => {
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT: "5",
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "gimme",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -341,7 +341,7 @@ test("manual job watcher resolves customer code from invoice or delivery", async
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "gimme",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {
@@ -376,7 +376,7 @@ test("manual job watcher sends only one outage email per incident and resets aft
       THARSTERN_BASEURL: "http://tharstern.local",
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true",
       ENABLE_THARSTERN_OUTAGE_ALERT_EMAILS: "true",
       ENABLE_THARSTERN_RECOVERY_ALERT_EMAILS: "true",
@@ -469,7 +469,7 @@ test("manual job watcher failure log includes stage when token request fails", a
       THARSTERN_BASEURL: "http://tharstern.local",
       THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
       THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "true",
-      THARSTERN_MANUAL_JOB_LOG_HEARTBEAT: "true",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true"
     },
     async () => {

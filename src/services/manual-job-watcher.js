@@ -18,7 +18,7 @@ const {
   THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT,
   THARSTERN_MANUAL_JOB_TRIGGER_WORD,
   THARSTERN_MANUAL_JOB_VERBOSE_SKIP_LOGS,
-  THARSTERN_MANUAL_JOB_LOG_HEARTBEAT,
+  THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N,
   IDEMPOTENCY_STORE,
   IDEMPOTENCY_REDIS_URL,
   STAGES
@@ -32,6 +32,7 @@ const checkpointStore = buildManualJobCheckpointStore({
 let initialized = false;
 let intervalHandle = null;
 let scanInFlight = false;
+let scanCycleCount = 0;
 
 function buildRequestId() {
   return crypto.randomUUID();
@@ -499,6 +500,7 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
 
   const requestId = providedRequestId || buildRequestId();
   scanInFlight = true;
+  scanCycleCount += 1;
   let scanStage = "initialize";
   let activeOutage = null;
 
@@ -516,7 +518,7 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       });
     }
 
-    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_LOG_HEARTBEAT) {
+    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N > 0 && scanCycleCount % THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N === 0) {
       logEvent("debug", "tharstern_manual_job_scan_started", {
         requestId,
         sinceDbTimestamp
@@ -859,11 +861,12 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       }
     }
 
-    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_LOG_HEARTBEAT) {
+    if (typeof logEvent === "function" && THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N > 0 && scanCycleCount % THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N === 0) {
       logEvent("debug", "tharstern_manual_job_scan_completed", {
         requestId,
         sinceDbTimestamp,
         maxDbTimestamp,
+        scanCycleCount,
         scannedCount: stats.scannedCount,
         eligibleCount: stats.eligibleCount,
         dryRunCount: stats.dryRunCount,
