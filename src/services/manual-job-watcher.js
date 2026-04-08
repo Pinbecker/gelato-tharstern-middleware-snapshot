@@ -593,7 +593,7 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
     }
 
     if (!chosenMetaTimestamp && typeof logEvent === "function") {
-      logEvent("info", "tharstern_manual_job_timestamp_missing", {
+      logEvent("debug", "tharstern_manual_job_timestamp_missing", {
         requestId,
         detailsTimestampPresent: Boolean(detailsTimestamp),
         itemTimestampCount: Array.isArray(itemTimestamps) ? itemTimestamps.length : 0
