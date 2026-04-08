@@ -254,9 +254,9 @@ docker compose exec redis redis-cli DEL "idempotency:<key>"
 
 ## General Debugging Tips
 
-1. **Find the correlation ID** — every webhook request gets a unique `correlationId`. Use it to filter all related logs:
+1. **Find the request ID** — every request gets a unique `requestId` (shown as `RequestId` in Teams/email alerts). Use it to filter all related logs:
    ```bash
-   docker compose logs gelato-bridge | grep '"correlationId":"<id>"'
+   docker compose logs gelato-bridge | grep '"requestId":"<id>"'
    ```
 
 2. **Enable verbose payloads** (temporarily) — set `LOG_VERBOSE_PAYLOADS=true` to see full request/response bodies. Remember to turn it off after debugging.

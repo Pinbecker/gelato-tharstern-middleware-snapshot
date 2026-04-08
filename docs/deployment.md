@@ -384,7 +384,7 @@ The middleware outputs JSON-structured logs. Key fields:
 
 - `event` — the log event name (e.g. `webhook_received`, `tharstern_estimate_created`)
 - `level` — `debug`, `info`, `warn`, `error`
-- `correlationId` — ties all logs for a single request together
+- `requestId` — ties all logs for a single request together (shown as `RequestId` in Teams/email alerts)
 
 Filter for errors:
 
@@ -392,10 +392,10 @@ Filter for errors:
 docker compose logs gelato-bridge | grep '"level":"error"'
 ```
 
-Filter by correlation ID:
+Filter by request ID:
 
 ```bash
-docker compose logs gelato-bridge | grep '"correlationId":"abc123"'
+docker compose logs gelato-bridge | grep '"requestId":"abc123"'
 ```
 
 ---

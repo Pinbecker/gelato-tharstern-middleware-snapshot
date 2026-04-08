@@ -94,6 +94,102 @@ function isOutageStage(stage) {
   return stage === "token_request" || stage === "list_jobs";
 }
 
+function buildManualTriggerAlertEmail({ jobNo, sordRef, customerCode, jobTitle, requestId }) {
+  const createdAt = new Date().toISOString();
+  const resolvedJobNo = jobNo ?? "UNKNOWN";
+  const resolvedSord = sordRef ?? "UNKNOWN";
+  const resolvedCustomer = customerCode ?? "UNKNOWN";
+  const resolvedTitle = jobTitle ?? "UNKNOWN";
+  const includeTestBanner = envTrue("PRODUCTION_ALERT_EMAIL_TEST_BANNER", false);
+
+  const subject = `Production alert: Horizon Sales Order ${resolvedSord} created (manual trigger)`;
+
+  const text = [
+    ...(includeTestBanner ? ["THIS IS A TEST EMAIL - PLEASE IGNORE", ""] : []),
+    "Hello Print Production Team,",
+    "",
+    "A new Horizon Sales Order has been created from a manually triggered Tharstern job.",
+    "",
+    `Tharstern Job Number: ${resolvedJobNo}`,
+    `Horizon SORD Number: ${resolvedSord}`,
+    `Customer Code: ${resolvedCustomer}`,
+    `Job Title: ${resolvedTitle}`,
+    `Created At (UTC): ${createdAt}`,
+    `Request ID: ${requestId}`,
+    "",
+    "This order was created via a manual trigger in Tharstern, not from a Gelato webhook.",
+    "",
+    "Please proceed with the usual production checks.",
+    "",
+    "Regards,",
+    "Gelato Middleware"
+  ].join("\n");
+
+  const rows = [
+    ["Tharstern Job Number", resolvedJobNo],
+    ["Horizon SORD Number", resolvedSord],
+    ["Customer Code", resolvedCustomer],
+    ["Job Title", resolvedTitle],
+    ["Created At (UTC)", createdAt],
+    ["Request ID", requestId]
+  ]
+    .map(([label, value]) => (
+      `<tr>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;background:#f5f7fa;font-weight:600;">${escapeHtml(label)}</td>` +
+      `<td style="padding:8px 12px;border:1px solid #d6dde6;">${escapeHtml(value)}</td>` +
+      `</tr>`
+    ))
+    .join("");
+
+  const html =
+    `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2933;line-height:1.5;">` +
+    (includeTestBanner
+      ? `<p style="margin:0 0 12px 0;"><strong>THIS IS A TEST EMAIL - PLEASE IGNORE</strong></p>`
+      : "") +
+    `<p>Hello Print Production Team,</p>` +
+    `<p>A new Horizon Sales Order has been created from a manually triggered Tharstern job.</p>` +
+    `<table style="border-collapse:collapse;border-spacing:0;min-width:520px;">${rows}</table>` +
+    `<p style="margin-top:16px;font-style:italic;">This order was created via a manual trigger in Tharstern, not from a Gelato webhook.</p>` +
+    `<p>Please proceed with the usual production checks.</p>` +
+    `<p>Regards,<br>Gelato Middleware</p>` +
+    `</div>`;
+
+  return { subject, text, html };
+}
+
+async function sendManualTriggerAlertBestEffort({ jobNo, sordRef, customerCode, jobTitle, requestId, logEvent }) {
+  if (!envTrue("ENABLE_PRODUCTION_ALERT_EMAILS", false)) {
+    return false;
+  }
+
+  try {
+    const message = buildManualTriggerAlertEmail({ jobNo, sordRef, customerCode, jobTitle, requestId });
+    const info = await sendSmtpMail(message);
+    if (typeof logEvent === "function") {
+      logEvent("info", "manual_trigger_alert_email_sent", {
+        requestId,
+        jobNo: jobNo ?? null,
+        sordRef: sordRef ?? null,
+        customerCode: customerCode ?? null,
+        messageId: info?.messageId || null,
+        acceptedCount: Array.isArray(info?.accepted) ? info.accepted.length : null
+      });
+    }
+    return true;
+  } catch (err) {
+    if (typeof logEvent === "function") {
+      logEvent("warn", "manual_trigger_alert_email_failed", {
+        requestId,
+        jobNo: jobNo ?? null,
+        sordRef: sordRef ?? null,
+        customerCode: customerCode ?? null,
+        message: normalizeErrorMessage(err)
+      });
+    }
+    return false;
+  }
+}
+
 function buildTharsternOutageAlertEmail({ requestId, stage, status, message, detectedAt }) {
   const subject = `Tharstern API outage detected (${stage})`;
   const text = [
@@ -470,6 +566,15 @@ async function processEligibleJob({ job, authHeader, dryRun, requestId, logEvent
           triggerWord: THARSTERN_MANUAL_JOB_TRIGGER_WORD
         });
       }
+
+      await sendManualTriggerAlertBestEffort({
+        jobNo,
+        sordRef,
+        customerCode,
+        jobTitle: lineDescription,
+        requestId,
+        logEvent
+      });
     }
   } catch (err) {
     if (typeof logEvent === "function") {
