@@ -10,6 +10,7 @@
     "redis": "^4.7.1"
   },
   "scripts": {
+    "start": "node server.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "node --test --test-concurrency=1 tests/*.test.js"
