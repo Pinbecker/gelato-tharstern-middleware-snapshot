@@ -1,130 +1,271 @@
 # Troubleshooting
 
-## `reference_data_load_failed`
+Common errors, their causes, and how to fix them. Log events referenced here appear as the `event` field in the middleware's JSON-structured output.
 
-Cause:
+---
 
-- missing or invalid `Reference_Data/Papers.json`
-- missing required mappings (`ProductMap.json`, `PressMap.json`)
+## Startup Failures
 
-Fix:
+### `Missing required env vars: ...`
 
-- restore/validate files
-- restart middleware
+**Cause:** One or more of the four required Tharstern env vars is not set.
 
-## `Unknown SKU: ...`
+**Fix:** Ensure your `.env` file contains:
 
-Cause:
+```env
+THARSTERN_BASEURL=...
+THARSTERN_EMAIL=...
+THARSTERN_PASSWORD=...
+THARSTERN_APPID=...
+```
 
-- missing SKU mapping in `Mappings/ProductMap.json`
+Then restart: `docker compose restart gelato-bridge`
 
-Fix:
+### `reference_data_load_failed`
 
-- add SKU mapping
-- restart middleware
+**Cause:** A required mapping file is missing or contains invalid JSON:
 
-## `PRESS_MAPPING_MISSING`
+- `Mappings/ProductMap.json`
+- `Mappings/PressMap.json`
+- `Reference_Data/Papers.json`
 
-Cause:
+**Fix:**
 
-- one or more printable parts could not resolve `SpecificPress`
+1. Check the file exists and is valid JSON: `cat Mappings/ProductMap.json | python3 -m json.tool`
+2. If using Docker, confirm the bind mounts are correct in `docker-compose.yml`
+3. Restart: `docker compose restart gelato-bridge`
 
-Fix:
+### Redis idempotency store errors on startup
 
-- inspect incoming machine names
-- add aliases to `Mappings/PressMap.json`
-- restart middleware
+**Cause:** Redis container not running or not reachable.
 
-## `PART_MAPPING_MISSING`
+**Fix:**
 
-Cause:
+```bash
+docker compose ps                        # Is redis running?
+docker compose logs --tail=50 redis      # Any errors?
+docker compose restart redis
+docker compose restart gelato-bridge
+```
 
-- one or more incoming product parts had no `ProductTypePartID` mapping in `Mappings/ProductMap.json`
+Also verify `IDEMPOTENCY_STORE=redis` and `IDEMPOTENCY_REDIS_URL=redis://redis:6379` are set (these are configured in `docker-compose.yml`).
 
-Fix:
+---
 
-- add missing part mappings under the relevant product SKU in `ProductMap.json`
-- restart middleware
+## Mapping Errors
 
-## `paper_map_missing_entry` / `paper_map_code_not_in_library`
+### `Unknown SKU: <sku-name>`
 
-Cause:
+**Cause:** The Gelato `productSku` value is not a key in `Mappings/ProductMap.json`.
 
-- substrate mapping missing or mapped code not present in `Papers.json`
+**Fix:**
 
-Fix:
+1. Check the incoming payload for the exact `productSku` value
+2. Add the SKU to `ProductMap.json` with the correct Tharstern `ProductTypeID` and `Parts`
+3. Restart: `docker compose restart gelato-bridge`
 
-- update `PaperMap.json`
-- refresh paper library data
-- re-run paper audit tools
+### `PART_MAPPING_MISSING`
 
-## `NO_PRINTING_NOT_SUPPORTED`
+**Cause:** A part in the Gelato payload has no corresponding `ProductTypePartID` in `ProductMap.json` for that SKU.
 
-Cause:
+**Fix:**
 
-- part resolved to `0/0` colour where non-printing behavior is not handled
+1. Check which part name is missing from the error log
+2. Add the part mapping under the relevant SKU in `ProductMap.json`
+3. Restart
 
-Fix:
+### `PRESS_MAPPING_MISSING`
 
-- review mapping logic and intended non-print behavior
+**Cause:** A printable part couldn't resolve a `SpecificPress` from `Mappings/PressMap.json`, and at least one other part in the same product did resolve one.
 
-## Tharstern estimate/job creation failures
+**Fix:**
 
-Cause:
+1. Check the incoming machine name from the error log
+2. Add it to `PressMap.json`
+3. Restart
 
-- invalid credentials
-- invalid map values (size/paper/press)
-- upstream API issues
+### `paper_map_missing_entry`
 
-Fix:
+**Cause:** The Gelato substrate name is not in `Mappings/PaperMap.json`. The middleware falls back to `PAP_DEFAULT`.
 
-- inspect middleware logs
-- inspect Tharstern `Problems` list when returned
+**Fix:**
 
-## Horizon OPXML `204` but no order found
+1. Add the substrate name to `PaperMap.json` with the correct `tharsternCode`
+2. Restart
 
-Cause:
+### `paper_map_code_not_in_library`
 
-- accepted write but lookup by `customerReference` stayed empty through bounded polling attempts
+**Cause:** The `tharsternCode` from `PaperMap.json` doesn't exist in `Reference_Data/Papers.json`. Falls back to `PAP_DEFAULT`.
 
-Fix:
+**Fix:**
 
-- verify generated `buyersOrderNumber`
-- validate Horizon lookup/filter behavior for environment
-- re-send the same webhook after Horizon order visibility catches up; pre-check now prevents duplicate OPXML posting when an order already exists
+1. Verify the code is correct in `PaperMap.json`
+2. Refresh the paper library: `node tools/paper/fetch-all-papers.js`
+3. Restart
 
-## Teams alerts not arriving
+### `NO_PRINTING_NOT_SUPPORTED`
 
-Cause:
+**Cause:** A part resolved to `0/0` colour (no printing on either side) where non-printing behavior is not explicitly handled.
 
-- `ENABLE_TEAMS_ALERTS=false`
-- invalid/unreachable `TEAMS_WEBHOOK_URL`
+**Fix:** Review the product mapping and the incoming payload. This typically indicates a misconfigured product or an edge case that needs a code change.
 
-Fix:
+---
 
-- verify flag + URL
-- inspect `teams_alert_failed` logs
+## Tharstern API Errors
 
-## Duplicate request returned HTTP `409`
+### Estimate or job creation fails
 
-Cause:
+**Cause:** Could be invalid credentials, invalid mapped values (size/paper/press IDs that Tharstern doesn't recognize), or Tharstern API downtime.
 
-- request with the same idempotency key is currently `in_progress`
+**Fix:**
 
-Fix:
+1. Check the error log — Tharstern often returns a `Problems` array with specific messages
+2. Verify credentials in `.env`
+3. Verify the mapped values exist in Tharstern (e.g., the paper code, press ID, product type)
 
-- retry after the `Retry-After` value
-- check current stage in logs (`IDEMPOTENCY_IN_PROGRESS`)
+### Job creation timeout + reconciliation
 
-## Redis idempotency store errors on startup
+**Cause:** The Tharstern API accepted the job creation but didn't respond within `THARSTERN_TIMEOUT_MS`. The middleware automatically retries lookup via reconciliation.
 
-Cause:
+**Log events:**
 
-- Redis container not running/healthy
-- invalid `IDEMPOTENCY_REDIS_URL`
+- `tharstern_job_timeout_reconciliation_start` — reconciliation has begun
+- `tharstern_job_reconciled` — job was found on retry
+- `tharstern_job_reconciliation_failed` — couldn't find the job after max attempts
 
-Fix:
+**Fix:** If reconciliation fails, check Tharstern directly to see if the job was created. The idempotency checkpoint prevents duplicate creation on retry.
 
-- `docker compose ps` and confirm `redis` is running
-- inspect `docker compose logs redis`
-- verify `.env` / Compose overrides for `IDEMPOTENCY_STORE` and `IDEMPOTENCY_REDIS_URL`
+---
+
+## Horizon Errors
+
+### OPXML `204` but no order found
+
+**Cause:** Horizon accepted the OPXML write (HTTP 204) but the subsequent lookup polling didn't find the order.
+
+**Fix:**
+
+1. Check `HORIZON_LOOKUP_MAX_ATTEMPTS` and `HORIZON_LOOKUP_BACKOFF_MS` — the order may just need more time
+2. Verify the `buyersOrderNumber` (customer reference) in logs
+3. Check the Horizon dashboard directly
+4. Re-send the same webhook — the pre-check will find the existing order and skip duplicate creation
+
+### Horizon product shows 9999.99 price
+
+**Cause:** The `HORIZON_DUMMY_PRODUCT` code doesn't exist in Horizon. The OPXML template uses `<UnitPrice>0.00</UnitPrice>`, but Horizon may substitute a default.
+
+**Fix:** Create the product in Horizon matching your `HORIZON_DUMMY_PRODUCT` env var (e.g., `GELATO_DEFAULT_PRODUCT`). Set its price to 0.00 in Horizon.
+
+---
+
+## Email Errors
+
+### Production alert emails not being sent
+
+**Cause (most common):** `ENABLE_PRODUCTION_ALERT_EMAILS` is not `true`, or SMTP credentials are missing/invalid.
+
+**Fix:**
+
+1. Verify `ENABLE_PRODUCTION_ALERT_EMAILS=true` in `.env`
+2. Verify all `SMTP_*` variables are set correctly
+3. Check logs for `production_alert_email_failed` events
+4. Test SMTP connectivity from the VM
+
+### Outage/recovery emails not being sent
+
+**Cause:** The feature flags are disabled or the watcher isn't running.
+
+**Fix:**
+
+1. Ensure `THARSTERN_MANUAL_JOB_WATCHER_ENABLED=true`
+2. Ensure `ENABLE_THARSTERN_OUTAGE_ALERT_EMAILS=true` and/or `ENABLE_THARSTERN_RECOVERY_ALERT_EMAILS=true`
+3. Verify `THARSTERN_OUTAGE_ALERT_TO_ADDRESS` is set (or `SMTP_TO_ADDRESS` as fallback)
+
+### Emails have "THIS IS A TEST" banner
+
+**Cause:** `PRODUCTION_ALERT_EMAIL_TEST_BANNER=true` in your `.env`.
+
+**Fix:** Set `PRODUCTION_ALERT_EMAIL_TEST_BANNER=false` and restart.
+
+---
+
+## Idempotency Errors
+
+### Duplicate request returned HTTP `409`
+
+**Cause:** A request with the same idempotency key is currently being processed (`in_progress` state).
+
+**Fix:**
+
+- Wait for the `Retry-After` period and retry
+- If the original request is stuck (crashed mid-processing), the lease will expire after `IDEMPOTENCY_LEASE_MS` (default 10 minutes)
+
+### Requests being treated as duplicates unexpectedly
+
+**Cause:** Same Gelato `estimateNumber` was sent twice before the first completed.
+
+**Fix:** This is working as intended. If you need to re-process, either wait for the idempotency TTL to expire (6 hours by default) or manually delete the key from Redis:
+
+```bash
+docker compose exec redis redis-cli DEL "idempotency:<key>"
+```
+
+---
+
+## Teams Alerts
+
+### Teams alerts not arriving
+
+**Cause:** `ENABLE_TEAMS_ALERTS=false`, or the `TEAMS_WEBHOOK_URL` is invalid/expired.
+
+**Fix:**
+
+1. Set `ENABLE_TEAMS_ALERTS=true`
+2. Verify the URL is a valid Power Automate / Incoming Webhook URL
+3. Check for `teams_alert_failed` in the logs
+
+---
+
+## Manual Job Watcher
+
+### Watcher not starting
+
+**Cause:** `THARSTERN_MANUAL_JOB_WATCHER_ENABLED` is not `true`.
+
+**Fix:** Set it to `true` in `.env` and restart. Check for `tharstern_manual_job_watcher_started` in the logs.
+
+### Watcher running but not creating Horizon orders
+
+**Cause:** `THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN=true` (the safe default). In dry-run mode, eligible jobs are logged but no action is taken.
+
+**Fix:** Set `THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN=false` when you're ready to go live.
+
+### Watcher logs filling up
+
+**Cause:** Heartbeat or verbose skip logs are too frequent.
+
+**Fix:**
+
+- Increase `THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N` (e.g., `50` means log every 50th cycle instead of every cycle)
+- Set to `0` to disable heartbeat logs entirely
+- Ensure `THARSTERN_MANUAL_JOB_VERBOSE_SKIP_LOGS=false`
+
+---
+
+## General Debugging Tips
+
+1. **Find the correlation ID** — every webhook request gets a unique `correlationId`. Use it to filter all related logs:
+   ```bash
+   docker compose logs gelato-bridge | grep '"correlationId":"<id>"'
+   ```
+
+2. **Enable verbose payloads** (temporarily) — set `LOG_VERBOSE_PAYLOADS=true` to see full request/response bodies. Remember to turn it off after debugging.
+
+3. **Enable debug logging** — set `LOG_LEVEL=debug` for maximum detail. This includes paper resolution traces, heartbeat internals, and more.
+
+4. **Check the test suite** — if unsure whether a change broke something:
+   ```bash
+   npm test
+   ```
+
+5. **Replay a webhook** — re-send the original Gelato payload. With idempotency enabled, previously succeeded requests return the cached response. Delete the Redis key first if you need a fresh run.

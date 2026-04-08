@@ -1,117 +1,169 @@
-# Gelato -> Tharstern -> Horizon Middleware
+# Gelato → Tharstern → Horizon Middleware
 
-Node.js middleware that accepts Gelato webhooks, creates Tharstern estimates/jobs, optionally creates Horizon OPXML orders, and writes Horizon SORD references back to Tharstern.
+Node.js middleware that receives Gelato order webhooks and creates corresponding estimates and jobs in Tharstern. Optionally, it also creates Horizon OPXML placeholder orders and writes the resulting SORD (Sales Order) reference back to Tharstern, closing the loop between all three systems.
 
-## Quick Start (Local)
+## What This Service Does
+
+1. **Receives** a Gelato webhook (`POST /gelato-webhook`) whenever a new print order is placed.
+2. **Maps** the Gelato product/part/paper/press data to Tharstern-compatible values using JSON mapping files.
+3. **Creates** a Tharstern estimate (and optionally a job).
+4. **Creates** a Horizon OPXML placeholder order (optional) and writes the Horizon SORD reference back to the Tharstern job.
+5. **Sends notifications** — Teams messages and/or email alerts — at key points.
+
+## Quick Start (Local Development)
 
 ```bash
+# 1. Install dependencies
 npm ci
-cp .env.example .env
+
+# 2. Create your environment file
+cp .env.example .env        # then edit .env with your Tharstern credentials
+
+# 3. Start the server
 node server.js
-```
 
-Send a test payload:
-
-```bash
+# 4. Send a test webhook payload
 node tools/webhook/trigger-test.js
-```
 
-Run checks:
-
-```bash
+# 5. Run linting and tests
 npm run lint
 npm test
 ```
 
-## Architecture (High Level)
+> **Note:** You need valid Tharstern API credentials even for local testing. See [Environment Variables](docs/environment-variables.md) for the full list.
+
+## Architecture Overview
 
 ```text
-Gelato
-  |
-  | webhook (POST /gelato-webhook)
-  v
-Middleware (Node / Express)
-  |
-  +-- Redis (durable idempotency + stage checkpoints)
-  |
-  +-- Tharstern API
-  |     +-- Create Estimate
-  |     +-- (optional) Create Job
-  |     +-- (optional) Job updates / SORD write-back
-  |
-  +-- Horizon API (optional)
-        +-- Create OPXML placeholder order
-        +-- Lookup created order (SORD)
-
-Teams notifications (optional success/failure alerts)
-SMTP production alert email (optional, after confirmed Horizon order creation)
+Gelato (external)
+  │
+  │  POST /gelato-webhook
+  ▼
+┌─────────────────────────────────────────────┐
+│  Middleware (Node.js / Express)              │
+│                                             │
+│  ┌─────────────────────────────────────┐    │
+│  │ Webhook Authentication (optional)   │    │
+│  │ Idempotency Check (Redis-backed)    │    │
+│  │ Payload Validation & Mapping        │    │
+│  └─────────────────────────────────────┘    │
+│                                             │
+│  ┌───────────────┐  ┌──────────────────┐    │
+│  │ Tharstern API │  │ Horizon API      │    │
+│  │ • Estimate    │  │ • OPXML Order    │    │
+│  │ • Job         │  │ • SORD Lookup    │    │
+│  │ • SORD Write  │  └──────────────────┘    │
+│  └───────────────┘                          │
+│                                             │
+│  ┌─────────────────────────────────────┐    │
+│  │ Notifications                       │    │
+│  │ • Teams (success/failure)           │    │
+│  │ • SMTP email (production alert)     │    │
+│  └─────────────────────────────────────┘    │
+│                                             │
+│  ┌─────────────────────────────────────┐    │
+│  │ Manual Job Watcher (background)     │    │
+│  │ Polls Tharstern for manual jobs     │    │
+│  │ and optionally creates Horizon      │    │
+│  │ orders for them                     │    │
+│  └─────────────────────────────────────┘    │
+└─────────────────────────────────────────────┘
+  │
+  ▼
+Redis (idempotency store, AOF-persisted)
+Caddy (TLS termination, reverse proxy)
 ```
-
-## Key Files
-
-- `src/server.js`: server bootstrap and listener startup.
-- `src/app.js`: Express app wiring (middleware + routes).
-- `src/routes/webhook-routes.js`: HTTP endpoint definitions.
-- `src/controllers/webhook-controller.js`: HTTP controller layer.
-- `src/services/webhook-service.js`: orchestration/business flow.
-- `src/clients/`: outbound integrations (Tharstern, Horizon, Teams).
-- `src/data/reference-data.js`: mapping/reference data load and resolution.
-- `src/data/idempotency-store.js`: durable idempotency backend (Redis) with checkpoint persistence.
-- `server.js` / `app.js` / `horizon-opxml.js`: compatibility wrappers preserving existing entrypoints/import paths.
-- `Mappings/`: product/press/paper/size mappings.
-- `Reference_Data/`: paper library used for mapping resolution.
-- `tools/`: helper scripts for paper data and webhook testing.
-- `tests/`: unit and integration tests.
 
 ## Runtime Modes
 
-- Estimate only
-- Estimate + job
-- Estimate + job + Horizon
+The pipeline depth is controlled by three flags:
 
-Controlled via `ENABLE_THARSTERN_ESTIMATE`, `ENABLE_THARSTERN_JOB`, and `ENABLE_HORIZON`.
+| Mode | Flags | What happens |
+|------|-------|--------------|
+| Estimate only | `ENABLE_THARSTERN_ESTIMATE=true` | Creates a Tharstern estimate and returns |
+| Estimate + Job | `+ ENABLE_THARSTERN_JOB=true` | Also converts the estimate to a job |
+| Full pipeline | `+ ENABLE_HORIZON=true` | Also creates a Horizon order and writes SORD back |
+
+## Key Files
+
+| Path | Purpose |
+|------|---------|
+| `src/server.js` | Server bootstrap, env validation, graceful shutdown |
+| `src/app.js` | Express app wiring (middleware + routes) |
+| `src/routes/webhook-routes.js` | HTTP endpoint definitions |
+| `src/controllers/webhook-controller.js` | HTTP controller layer |
+| `src/services/webhook-service.js` | Core business/orchestration logic |
+| `src/services/manual-job-watcher.js` | Background poller for manually created Tharstern jobs |
+| `src/clients/tharstern-client.js` | Tharstern API client |
+| `src/clients/horizon-opxml-client.js` | Horizon OPXML API client |
+| `src/clients/email-client.js` | Pooled SMTP email sender |
+| `src/clients/teams-client.js` | Teams webhook notifications |
+| `src/data/reference-data.js` | Mapping/reference data loader |
+| `src/data/idempotency-store.js` | Redis-backed idempotency with checkpoints |
+| `src/config/runtime.js` | Centralised env var parsing and defaults |
+| `Mappings/` | Product, press, paper, and size mapping JSON files |
+| `Reference_Data/` | Paper library data |
+| `tests/` | Unit and integration tests (Node.js built-in runner) |
+| `tools/` | Utility scripts for debugging, paper audits, webhooks |
+
+Root-level `server.js`, `app.js`, and `horizon-opxml.js` are compatibility wrappers — do not edit them directly.
 
 ## Health Endpoints
 
-- `GET /healthz`: liveness (process/server up)
-- `GET /readyz`: readiness (reference data loaded, and idempotency store healthy when idempotency is enabled)
+| Endpoint | Purpose | Checks |
+|----------|---------|--------|
+| `GET /healthz` | Liveness | Process is up and responding |
+| `GET /readyz` | Readiness | Reference data loaded + idempotency store healthy (when enabled) |
 
-## Entrypoint Policy
+Docker Compose uses `/readyz` for health checks. The `gelato-bridge` container shows `healthy`/`unhealthy` in `docker compose ps`.
 
-- `node server.js` is the official startup command.
-- `src/server.js` is an internal module and is not intended to be executed directly.
-- Root `server.js`, `app.js`, and `horizon-opxml.js` exist as compatibility wrappers.
+## Manual Job Watcher
 
-## Production Baseline
+A background poller that runs inside the same process. When enabled, it periodically fetches recent Tharstern jobs and looks for ones created manually (not via the API) that contain a trigger word in `CustomerRef1`. Eligible jobs can then have Horizon orders created automatically.
 
-- Enable webhook auth (`ENABLE_WEBHOOK_AUTH=true` with token or HMAC secret).
-- Enable idempotency (`ENABLE_IDEMPOTENCY=true`).
-- Use Redis-backed idempotency in production (`IDEMPOTENCY_STORE=redis`).
-- Keep verbose payload logs off in production (`LOG_VERBOSE_PAYLOADS=false`).
-- Enable production email only after SMTP relay settings are populated (`ENABLE_PRODUCTION_ALERT_EMAILS=true`).
-- Do not commit live `.env` values.
+Key settings:
 
-## Docker Health State
+- `THARSTERN_MANUAL_JOB_WATCHER_ENABLED=true` — starts the poller
+- `THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN=true` — log eligible jobs without acting (safe default)
+- `THARSTERN_MANUAL_JOB_TRIGGER_WORD=gimme` — the trigger word to look for
+- `THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N=50` — log a heartbeat summary every 50 scan cycles (0 = silent)
 
-- `docker-compose.yml` now includes a `gelato-bridge` healthcheck against `/readyz`.
-- Deployment flow is unchanged: `git pull` then `docker compose up -d --build`.
-- After deploy, run `docker compose ps` to confirm service health (`healthy`/`unhealthy`).
+See [Environment Variables](docs/environment-variables.md) for the full configuration.
 
-## Durable Idempotency Behavior
+## Email Notifications
 
-- Webhook state is persisted as `received` -> `in_progress` -> `succeeded` / `failed`.
-- The idempotency record is acquired before any downstream side effects.
-- Duplicate while `in_progress` returns `409` + `Retry-After` with `code: IDEMPOTENCY_IN_PROGRESS`.
-- Duplicate after `succeeded` returns stored success payload with `duplicate: true`.
-- Checkpoints are persisted for estimate/job/horizon/write-back so retries resume instead of creating duplicates.
+The middleware can send three types of emails:
+
+1. **Production Alert** — sent when a new Horizon order is confirmed, containing order details for the print team.
+2. **Tharstern Outage Detected** — sent on the first failed Tharstern API call in a failure window.
+3. **Tharstern Recovery** — sent when API access is restored after an outage.
+
+All emails use a pooled SMTP transport (Nodemailer) and require SMTP credentials to be configured. See [Environment Variables](docs/environment-variables.md#production-alert-email-smtp).
+
+## Idempotency
+
+When `ENABLE_IDEMPOTENCY=true`, every webhook is tracked through Redis with stage checkpoints:
+
+- **New request** → state `received` → `in_progress` → `succeeded` or `failed`
+- **Duplicate while in-progress** → HTTP `409` with `Retry-After` header
+- **Duplicate after success** → returns stored response with `duplicate: true`
+- **Retry after partial failure** → resumes from last completed checkpoint (estimate/job/horizon/write-back)
+
+Redis data survives container restarts — Docker Compose mounts a named volume and uses AOF persistence.
+
+## Graceful Shutdown
+
+On `SIGTERM` or `SIGINT`, the server:
+
+1. Stops the manual job watcher
+2. Stops accepting new connections
+3. Waits up to 15 seconds for in-flight requests to complete
+4. Force-exits if the timeout is reached
 
 ## Documentation
 
-- [Architecture and behavior](docs/architecture.md)
-- [Mapping guide](docs/mapping.md)
-- [Deployment and operations](docs/deployment.md)
-- [Troubleshooting](docs/troubleshooting.md)
-
-## Naming Note
-
-`package.json` currently uses `name: "tharstern-logic-builder"` while this repository functions as a wider integration service. Consider aligning package/repo naming when convenient.
+- [Architecture and Behavior](docs/architecture.md) — detailed flow, security model, request/response format
+- [Environment Variables](docs/environment-variables.md) — complete reference for every env var
+- [Deployment and Operations](docs/deployment.md) — step-by-step setup from a blank VM
+- [Mapping Guide](docs/mapping.md) — how Gelato products map to Tharstern/Horizon
+- [Troubleshooting](docs/troubleshooting.md) — common errors and how to fix them
