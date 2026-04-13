@@ -125,7 +125,7 @@ Key settings:
 
 - `THARSTERN_MANUAL_JOB_WATCHER_ENABLED=true` — starts the poller
 - `THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN=true` — log eligible jobs without acting (safe default)
-- `THARSTERN_MANUAL_JOB_TRIGGER_WORD=gimme` — the trigger word to look for
+- `THARSTERN_MANUAL_JOB_TRIGGER_WORD=make` — the trigger word to look for
 - `THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N=50` — log a heartbeat summary every 50 scan cycles (0 = silent)
 
 See [Environment Variables](docs/environment-variables.md) for the full configuration.

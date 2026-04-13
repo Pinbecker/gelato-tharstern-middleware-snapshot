@@ -102,7 +102,7 @@ Polls Tharstern for manually created jobs and optionally creates Horizon orders 
 | `THARSTERN_MANUAL_JOB_WATCHER_ENABLED` | No | `false` | Enable the polling watcher |
 | `THARSTERN_MANUAL_JOB_WATCHER_INTERVAL_MS` | No | `60000` | Polling interval in ms |
 | `THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN` | No | `true` | Log eligible jobs but do not create Horizon orders |
-| `THARSTERN_MANUAL_JOB_TRIGGER_WORD` | No | `gimme` | Value in `CustomerRef1` that marks a job as eligible |
+| `THARSTERN_MANUAL_JOB_TRIGGER_WORD` | No | `make` | Value in `CustomerRef1` that marks a job as eligible |
 | `THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT` | No | `50` | Number of recent jobs to fetch on first run (before a checkpoint exists) |
 | `THARSTERN_MANUAL_JOB_API_CREATED_USERNAME` | No | — | Username string to skip (avoids re-processing API-created jobs) |
 | `THARSTERN_MANUAL_JOB_VERBOSE_SKIP_LOGS` | No | `false` | Log every skipped job (noisy, useful for debugging) |
