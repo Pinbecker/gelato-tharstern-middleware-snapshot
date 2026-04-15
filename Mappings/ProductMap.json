@@ -6,6 +6,13 @@
       "inner": 61
     }
   },
+  "business-cards": {
+    "ProductTypeID": 45,
+    "Note": "Leaflets 2pp",
+    "Parts": {
+      "inner": 61
+    }
+  },
   "folded-leaflets": {
     "ProductTypeID": 42,
     "Note": "Folded Leaflets",

@@ -1,33 +1,38 @@
 {
   "schemaVersion": "v1",
-  "jobId": "1026e48b-0753-4dd2-9662-dd778c34ea6a",
-  "attemptId": "41f92e95-0570-4fe5-80b1-f1e141ab60d1",
-  "quoteId": "6836ddcd-7a39-4425-aead-9fd6ec8d682c",
-  "jobName": "A3 notepads, 50 leaves no backing board",
-  "estimateNumber": 23,
+  "jobId": "615fc160-fb95-4c32-ac28-4c573280f1db",
+  "attemptId": "3a04e247-51d5-43a4-980c-138f5e175e44",
+  "quoteId": "d5718f37-5ac2-4fc1-894e-bf87b7b7a837",
+  "jobName": "test 100 business cards",
+  "estimateNumber": 917,
   "estimate": [
     {
-      "estimateId": "bad1e23e-4a32-4b4f-8d74-bd76532ef5a6",
+      "estimateId": "46138bb8-79ba-48ab-8117-4c59ca21a737",
       "status": "draft",
-      "quantity": 500,
+      "quantity": 100,
       "pricing": {
-        "price": 2821.88,
-        "totalPrice": 2821.88,
+        "price": 29.92,
+        "totalPrice": 29.92,
         "rebates": 0,
-        "rebateValue": 0
+        "rebateValue": 0,
+        "vaAmount": 29.02,
+        "vaPercent": 97,
+        "vaPerPressHour": 636.68,
+        "grossProfitPercentage": 0.09,
+        "totalMargin": 0.03
       },
       "priceModel": "gross_profit_percentage",
       "products": [
         {
-          "productSku": "notepads",
+          "productSku": "business-cards",
           "attributes": [
             {
               "key": "finishedSize",
-              "value": "A3"
+              "value": "Business Card (Europe)"
             },
             {
               "key": "finishedSizeOrientation",
-              "value": "Portrait"
+              "value": "Landscape"
             },
             {
               "key": "fscClaim",
@@ -35,11 +40,11 @@
             },
             {
               "key": "finishedWidth",
-              "value": 297
+              "value": 85
             },
             {
               "key": "finishedHeight",
-              "value": 420
+              "value": 55
             },
             {
               "key": "gutterGrindOff",
@@ -70,12 +75,8 @@
               "value": 0
             },
             {
-              "key": "bindingType",
-              "value": "Pad Glue"
-            },
-            {
               "key": "productName",
-              "value": "Notepads"
+              "value": "Business Cards"
             },
             {
               "key": "spineWidth",
@@ -88,34 +89,12 @@
             {
               "key": "tags",
               "value": [
-                "litho"
+                "digital"
               ]
             },
             {
               "key": "isDigital",
-              "value": false
-            }
-          ],
-          "productionSteps": [
-            {
-              "machineName": "Hand Gluing (Includes Seperating Time)",
-              "machineType": "bind",
-              "attributes": [
-                {
-                  "key": "price",
-                  "value": 166.26003591666665
-                }
-              ]
-            },
-            {
-              "machineName": "Collation (Notepads)  (Printed SRA2 Litho, SRA3 when Collating)",
-              "machineType": "collate_notepads_lithosra2_1upcollation",
-              "attributes": [
-                {
-                  "key": "price",
-                  "value": 51.675000000000004
-                }
-              ]
+              "value": true
             }
           ],
           "parts": [
@@ -123,20 +102,8 @@
               "productSku": "inner",
               "attributes": [
                 {
-                  "key": "bindingEdge",
-                  "value": "Short Edge"
-                },
-                {
-                  "key": "backingBoardIncluded",
-                  "value": "Yes"
-                },
-                {
                   "key": "color",
-                  "value": "4/4"
-                },
-                {
-                  "key": "leaves",
-                  "value": "50"
+                  "value": "Full colour / both sides"
                 },
                 {
                   "key": "bleed",
@@ -144,55 +111,55 @@
                 },
                 {
                   "key": "sheetCount",
-                  "value": 13030
+                  "value": 6
                 }
               ],
               "productionSteps": [
                 {
-                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "prepress",
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 46.57483568075118
+                      "value": 5
                     }
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "substrate",
                   "attributes": [
                     {
                       "key": "substrateSKU",
-                      "value": "silk-130-640x450"
+                      "value": "uncoated-350-450x320"
                     },
                     {
                       "key": "substrateCoat",
-                      "value": "Silk"
+                      "value": "Uncoated"
                     },
                     {
                       "key": "substrateName",
-                      "value": "Essential Silk    SRA2    130G/SM"
+                      "value": "Coral Digital    SRA3    350G/SM"
                     },
                     {
                       "key": "substrateWidth",
-                      "value": 640
-                    },
-                    {
-                      "key": "substrateHeight",
                       "value": 450
                     },
                     {
+                      "key": "substrateHeight",
+                      "value": 320
+                    },
+                    {
                       "key": "substrateWeight",
-                      "value": 130
+                      "value": 350
                     },
                     {
                       "key": "substrateThickness",
-                      "value": 0.111
+                      "value": 0.407
                     },
                     {
                       "key": "price",
-                      "value": 825.42444
+                      "value": 0.586404
                     }
                   ]
                 },
@@ -202,28 +169,32 @@
                   "attributes": [
                     {
                       "key": "price",
-                      "value": 21.8
+                      "value": 9
                     }
                   ],
                   "tags": [
-                    "litho"
+                    "digital"
                   ]
                 },
                 {
-                  "machineName": "Heidelberg CX75-UV  - Sheetwork",
+                  "machineName": "Xerox Iridesse",
                   "machineType": "print",
                   "attributes": [
                     {
                       "key": "pressHours",
-                      "value": 2.7926720285969617
+                      "value": 0.04558208955223881
+                    },
+                    {
+                      "key": "runningHours",
+                      "value": 0.04558208955223881
                     },
                     {
                       "key": "price",
-                      "value": 474.17648317157466
+                      "value": 3.3445379104477615
                     }
                   ],
                   "tags": [
-                    "litho"
+                    "digital"
                   ]
                 }
               ]
@@ -262,15 +233,15 @@
     },
     {
       "key": "artwork-information",
-      "value": "fds"
+      "value": "gfd"
     },
     {
       "key": "delivery-address",
-      "value": "fds"
+      "value": "gfd"
     },
     {
       "key": "recipient-contact-name",
-      "value": "fds"
+      "value": "gfd"
     },
     {
       "key": "internal-instructions",
@@ -281,5 +252,5 @@
       "value": ""
     }
   ],
-  "created": "2026-03-16T10:32:15.478988Z"
+  "created": "2026-04-15T14:59:58.590293Z"
 }
