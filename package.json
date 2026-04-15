@@ -13,7 +13,8 @@
     "start": "node server.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "node --test --test-concurrency=1 tests/*.test.js"
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "debug:tharstern-token": "node tools/debug/check-tharstern-token-expiry.js"
   },
   "keywords": [],
   "author": "",

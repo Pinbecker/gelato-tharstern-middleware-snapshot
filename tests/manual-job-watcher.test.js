@@ -421,6 +421,7 @@ test("manual job watcher sends only one outage email per incident and resets aft
       delete require.cache[require.resolve("../src/services/manual-job-watcher")];
       delete require.cache[require.resolve("../src/clients/email-client")];
       const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
+      const tharsternClient = require("../src/clients/tharstern-client");
 
       try {
         await assert.rejects(
@@ -435,6 +436,7 @@ test("manual job watcher sends only one outage email per incident and resets aft
         mode = "healthy";
         await runManualJobScanOnce({ logEvent, requestId: "req-recovery" });
 
+        tharsternClient.resetTharsternTokenCache();
         mode = "outage";
         await assert.rejects(
           () => runManualJobScanOnce({ logEvent, requestId: "req-outage-3" }),

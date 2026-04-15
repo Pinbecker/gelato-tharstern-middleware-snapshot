@@ -1351,7 +1351,8 @@ async function handleGelatoWebhook(req, res) {
                     baseUrl: THARSTERN_URL,
                     authHeader,
                     payload: tharsternPayload,
-                    timeoutMs: THARSTERN_TIMEOUT_MS
+                    timeoutMs: THARSTERN_TIMEOUT_MS,
+                    logEvent
                 });
             } catch (err) {
                 const errorMessage = isAxiosTimeoutError(err)
@@ -1412,7 +1413,8 @@ async function handleGelatoWebhook(req, res) {
                         authHeader,
                         estimateId,
                         noteText: estimateNoteText,
-                        timeoutMs: THARSTERN_TIMEOUT_MS
+                        timeoutMs: THARSTERN_TIMEOUT_MS,
+                        logEvent
                     });
                     logEvent("info", "tharstern_estimate_note_success", {
                         requestId,
@@ -1478,7 +1480,8 @@ async function handleGelatoWebhook(req, res) {
                     baseUrl: THARSTERN_URL,
                     authHeader,
                     estimateId,
-                    timeoutMs: THARSTERN_TIMEOUT_MS
+                    timeoutMs: THARSTERN_TIMEOUT_MS,
+                    logEvent
                 });
             } catch (err) {
                 const timedOut = isAxiosTimeoutError(err);
@@ -1598,7 +1601,8 @@ async function handleGelatoWebhook(req, res) {
                         Ref4: priorityValue,
                         Ref1: salesRepRef1
                     },
-                    timeoutMs: THARSTERN_TIMEOUT_MS
+                    timeoutMs: THARSTERN_TIMEOUT_MS,
+                    logEvent
                 });
             } catch (err) {
                 const errorMessage = isAxiosTimeoutError(err)
@@ -1769,7 +1773,8 @@ async function handleGelatoWebhook(req, res) {
                         fieldsToUpdate: {
                             CustomerRef1: sordRef
                         },
-                        timeoutMs: THARSTERN_TIMEOUT_MS
+                        timeoutMs: THARSTERN_TIMEOUT_MS,
+                        logEvent
                     });
                 } catch (err) {
                     const errorMessage = isAxiosTimeoutError(err)

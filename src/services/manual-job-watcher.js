@@ -554,7 +554,8 @@ async function processEligibleJob({ job, authHeader, dryRun, requestId, logEvent
           CustomerRef1: sordRef,
           CustomerReference: sordRef
         },
-        timeoutMs: THARSTERN_TIMEOUT_MS
+        timeoutMs: THARSTERN_TIMEOUT_MS,
+        logEvent
       });
 
       if (typeof logEvent === "function") {
@@ -643,7 +644,8 @@ async function runManualJobScanOnce({ logEvent, requestId: providedRequestId } =
       authHeader,
       sinceDbTimestamp,
       timeoutMs: THARSTERN_TIMEOUT_MS,
-      pageSize: isBootstrap ? THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT : undefined
+      pageSize: isBootstrap ? THARSTERN_MANUAL_JOB_BOOTSTRAP_COUNT : undefined,
+      logEvent
     });
 
     if (activeOutage?.active) {
