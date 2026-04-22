@@ -73,6 +73,7 @@ Sent when a new Horizon order is confirmed. Requires all SMTP variables when ena
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `ENABLE_PRODUCTION_ALERT_EMAILS` | No | `false` | Enable email alerts for new Horizon orders |
+| `ENABLE_MANUAL_TRIGGER_ALERT_EMAILS` | No | `false` | Enable email alerts for Horizon orders created by the manual job watcher |
 | `PRODUCTION_ALERT_EMAIL_TEST_BANNER` | No | `false` | Prepend "THIS IS A TEST EMAIL" banner to emails |
 | `SMTP_HOST` | Conditional | — | SMTP relay hostname, e.g. `eu-smtp-outbound-1.mimecast.com` |
 | `SMTP_PORT` | No | `587` | SMTP port (587 = STARTTLS) |

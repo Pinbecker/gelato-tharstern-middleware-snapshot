@@ -527,7 +527,7 @@ test("manual job watcher sends production alert email after successful horizon o
       THARSTERN_MANUAL_JOB_TRIGGER_WORD: "make",
       THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
       ENABLE_HORIZON: "true",
-      ENABLE_PRODUCTION_ALERT_EMAILS: "true",
+      ENABLE_MANUAL_TRIGGER_ALERT_EMAILS: "true",
       PRODUCTION_ALERT_EMAIL_TEST_BANNER: "false",
       HORIZON_BASEURL: "http://horizon.local",
       HORIZON_USER: "huser",
@@ -664,6 +664,136 @@ test("manual job watcher sends production alert email after successful horizon o
         assert.doesNotMatch(emailMessage.text, /watcher/i, "email should not mention watcher");
         assert.doesNotMatch(emailMessage.text, /gimme|make/i, "email should not mention trigger word");
         assert.match(emailMessage.html, /manually triggered/i);
+      } finally {
+        axios.get = originalGet;
+        axios.post = originalPost;
+        delete axios._horizonOrderCreated;
+        mailer.restore();
+        delete require.cache[require.resolve("../src/config/runtime")];
+        delete require.cache[require.resolve("../src/clients/email-client")];
+        delete require.cache[require.resolve("../src/clients/horizon-opxml-client")];
+      }
+    }
+  );
+});
+
+test("manual job watcher does not send manual trigger email when disabled", async () => {
+  await withEnv(
+    {
+      THARSTERN_BASEURL: "http://tharstern.local",
+      THARSTERN_EMAIL: "test@test.com",
+      THARSTERN_PASSWORD: "testpass",
+      THARSTERN_APPID: "testapp",
+      THARSTERN_MANUAL_JOB_WATCHER_ENABLED: "true",
+      THARSTERN_MANUAL_JOB_WATCHER_DRY_RUN: "false",
+      THARSTERN_MANUAL_JOB_TRIGGER_WORD: "make",
+      THARSTERN_MANUAL_JOB_HEARTBEAT_EVERY_N: "1",
+      ENABLE_HORIZON: "true",
+      ENABLE_MANUAL_TRIGGER_ALERT_EMAILS: "false",
+      PRODUCTION_ALERT_EMAIL_TEST_BANNER: "false",
+      HORIZON_BASEURL: "http://horizon.local",
+      HORIZON_USER: "huser",
+      HORIZON_PASS: "hpass",
+      HORIZON_DUMMY_PRODUCT: "GELATO_DEFAULT_PRODUCT",
+      HORIZON_LOOKUP_MAX_ATTEMPTS: "2",
+      HORIZON_LOOKUP_BACKOFF_MS: "1",
+      SMTP_HOST: "smtp.local",
+      SMTP_PORT: "587",
+      SMTP_USERNAME: "smtp-user",
+      SMTP_PASSWORD: "smtp-pass",
+      SMTP_FROM_ADDRESS: "alerts@example.com",
+      SMTP_TO_ADDRESS: "print@example.com",
+      SMTP_TIMEOUT_MS: "10000"
+    },
+    async () => {
+      const originalGet = axios.get;
+      const originalPost = axios.post;
+      const mailer = mockNodemailer();
+      const events = [];
+      const logEvent = (level, event, meta) => events.push({ level, event, meta });
+
+      axios.get = async (url) => {
+        const s = String(url);
+        if (s.includes("/api/authentication/GenerateAPIToken")) {
+          return { data: { Details: { Token: "TOKEN" } } };
+        }
+        if (s.includes("tharstern.local") && s.includes("/api/jobs")) {
+          return {
+            data: {
+              Details: {
+                Items: [
+                  {
+                    ID: 99,
+                    JobNo: "85200",
+                    Title: "Test Manual Flyers",
+                    CreatedUserName: "Daniel Coakes",
+                    InvoiceCustomer: { Code: "FIR015" },
+                    CustomerRef1: "make",
+                    DbTimeStamp: "0x0001"
+                  }
+                ],
+                TimeStamp: "0x0001"
+              }
+            }
+          };
+        }
+        if (s.includes("horizon.local") && s.includes("/api/Trader/GetTraderByCode")) {
+          return {
+            data: {
+              ID: 500,
+              Code: "FIR015",
+              Name: "First Print Ltd",
+              Address1: "1 Test Road",
+              Town: "Leeds",
+              PostCode: "LS1 1AA"
+            }
+          };
+        }
+        if (s.includes("horizon.local") && s.includes("/api/v2/CustomerAddresses")) {
+          return { data: { responseData: [] } };
+        }
+        if (s.includes("horizon.local") && s.includes("/api/v2/Orders")) {
+          if (!axios._horizonOrderCreated) {
+            return { data: { responseData: [] }, status: 200 };
+          }
+          return {
+            data: { responseData: [{ id: 8001, reference: "SORD01891300" }] },
+            status: 200
+          };
+        }
+        throw new Error(`Unexpected axios.get URL: ${url}`);
+      };
+
+      axios.post = async (url, data) => {
+        const s = String(url);
+        if (s.includes("horizon.local") && s.includes("PostOPXMLOrder")) {
+          axios._horizonOrderCreated = true;
+          return { status: 204 };
+        }
+        if (s.includes("tharstern.local") && s.includes("/api/job/update")) {
+          return { data: {} };
+        }
+        throw new Error(`Unexpected axios.post URL: ${url}`);
+      };
+
+      axios._horizonOrderCreated = false;
+
+      delete require.cache[require.resolve("../src/config/runtime")];
+      delete require.cache[require.resolve("../src/data/manual-job-checkpoint")];
+      delete require.cache[require.resolve("../src/services/manual-job-watcher")];
+      delete require.cache[require.resolve("../src/clients/email-client")];
+      delete require.cache[require.resolve("../src/clients/horizon-opxml-client")];
+      const { runManualJobScanOnce } = require("../src/services/manual-job-watcher");
+
+      try {
+        await runManualJobScanOnce({ logEvent, requestId: "req-manual-email-disabled" });
+
+        const horizonSuccess = events.find(e => e.event === "tharstern_manual_job_horizon_success");
+        assert.ok(horizonSuccess, "expected horizon_success log");
+
+        const emailSent = events.find(e => e.event === "manual_trigger_alert_email_sent");
+        assert.equal(emailSent, undefined, "manual trigger email should be suppressed");
+        assert.equal(mailer.transports.length, 0);
       } finally {
         axios.get = originalGet;
         axios.post = originalPost;

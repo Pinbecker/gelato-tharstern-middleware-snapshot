@@ -158,7 +158,7 @@ function buildManualTriggerAlertEmail({ jobNo, sordRef, customerCode, jobTitle, 
 }
 
 async function sendManualTriggerAlertBestEffort({ jobNo, sordRef, customerCode, jobTitle, requestId, logEvent }) {
-  if (!envTrue("ENABLE_PRODUCTION_ALERT_EMAILS", false)) {
+  if (!envTrue("ENABLE_MANUAL_TRIGGER_ALERT_EMAILS", false)) {
     return false;
   }
 
